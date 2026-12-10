@@ -16,6 +16,8 @@
   <exec_depend>ros_gz_bridge</exec_depend>
   <exec_depend>tf2_ros</exec_depend>
   <exec_depend>wipro_perception</exec_depend>
+  <exec_depend>wipro_suction</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
   <exec_depend>moveit_msgs</exec_depend>
   <exec_depend>controller_manager_msgs</exec_depend>
   <exec_depend>action_msgs</exec_depend>

@@ -75,8 +75,8 @@ upright shelf orientation. The pose is therefore a measured translation
 with an orientation assumption. The approach check reads one fresh
 detection, places its goal 17 cm in front of that face, and requests IK and
 a MoveIt trajectory. Joint feedback and forward kinematics measure the
-reached tool pose. Future pick execution will apply the suction cup's tool
-offset and update the collision scene when the object moves.
+reached tool pose. The order executor applies the suction cup's tool offset
+and updates the collision scene as each carton is picked and placed.
 
 ## Interview explanation
 

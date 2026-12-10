@@ -1,0 +1,52 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="wipro_suction_cup" params="parent">
+    <xacro:property name="cup" value="${xacro.load_yaml('$(find wipro_suction)/config/suction.yaml')}"/>
+    <link name="wipro_suction_cup">
+      <inertial>
+        <origin xyz="0 0 0.045"/>
+        <mass value="0.12"/>
+        <inertia ixx="0.00010" ixy="0" ixz="0" iyy="0.00010" iyz="0" izz="0.00004"/>
+      </inertial>
+      <visual name="adapter">
+        <origin xyz="0 0 0.011"/>
+        <geometry><cylinder radius="0.030" length="0.016"/></geometry>
+        <material name="suction_adapter"><color rgba="0.17 0.20 0.22 1"/></material>
+      </visual>
+      <collision name="adapter">
+        <origin xyz="0 0 0.011"/>
+        <geometry><cylinder radius="0.030" length="0.016"/></geometry>
+      </collision>
+      <visual name="stem">
+        <origin xyz="0 0 0.045"/>
+        <geometry><cylinder radius="0.017" length="0.064"/></geometry>
+        <material name="suction_stem"><color rgba="0.17 0.58 0.60 1"/></material>
+      </visual>
+      <collision name="stem">
+        <origin xyz="0 0 0.045"/>
+        <geometry><cylinder radius="0.017" length="0.064"/></geometry>
+      </collision>
+      <visual name="lip">
+        <origin xyz="0 0 ${cup.tip_offset_m - 0.009}"/>
+        <geometry><cylinder radius="${cup.radius_m}" length="0.018"/></geometry>
+        <material name="suction_lip"><color rgba="0.91 0.34 0.06 1"/></material>
+      </visual>
+      <collision name="lip">
+        <origin xyz="0 0 ${cup.tip_offset_m - 0.009}"/>
+        <geometry><cylinder radius="${cup.radius_m}" length="0.018"/></geometry>
+      </collision>
+    </link>
+    <joint name="wipro_cup_mount" type="fixed">
+      <parent link="${parent}"/>
+      <child link="wipro_suction_cup"/>
+    </joint>
+    <!-- The physics plugin needs a rigid body for the carried object's joint. -->
+    <gazebo reference="wipro_cup_mount"><preserveFixedJoint>true</preserveFixedJoint></gazebo>
+    <link name="wipro_suction_tcp"/>
+    <joint name="wipro_suction_tcp_joint" type="fixed">
+      <parent link="wipro_suction_cup"/>
+      <child link="wipro_suction_tcp"/>
+      <origin xyz="0 0 ${cup.tip_offset_m}"/>
+    </joint>
+  </xacro:macro>
+</robot>

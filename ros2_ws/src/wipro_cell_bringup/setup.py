@@ -17,7 +17,9 @@ setup(
     entry_points={"console_scripts": [
         "scene_publisher = wipro_cell_bringup.scene_publisher:main",
         "check_cell = wipro_cell_bringup.check_cell:main",
+        "check_orders = wipro_cell_bringup.check_orders:main",
         "vision_approach = wipro_cell_bringup.vision_approach:main",
+        "execute_orders = wipro_cell_bringup.order_node:main",
         "generate_world = wipro_cell_bringup.scene:main",
     ]},
 )

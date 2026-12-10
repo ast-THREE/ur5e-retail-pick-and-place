@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>wipro_suction</name>
+  <version>0.1.0</version>
+  <description>Gazebo Harmonic suction cup description and proximity-gated grasp system.</description>
+  <maintainer email="maintainer@example.com">Assignment author</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>gz_sim_vendor</depend>
+  <depend>gz_transport_vendor</depend>
+  <depend>gz_msgs_vendor</depend>
+  <depend>gz_plugin_vendor</depend>
+  <exec_depend>xacro</exec_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

@@ -75,6 +75,11 @@ case "$action" in
   exec) inside "$@" ;;
   check) inside python3 /workspace/scripts/check_motion.py --output /workspace/artifacts/baseline/motion-check.json "$@" ;;
   check-cell) inside ros2 run wipro_cell_bringup check_cell --output /workspace/artifacts/cell/cell-check.json "$@" ;;
+  check-orders)
+    scenario=${1:-nominal}
+    if (( $# )); then shift; fi
+    inside ros2 run wipro_cell_bringup check_orders --scenario "$scenario" \
+      --output "/workspace/artifacts/orders/$scenario.json" "$@" ;;
   check-camera)
     inside ros2 run wipro_perception check_camera --scene-config "$scene_config" \
       --output /workspace/artifacts/perception "$@" ;;
@@ -112,6 +117,7 @@ Usage: ./scripts/sim.sh <command>
   logs -f      Follow launch logs (Ctrl+C leaves the simulation running).
   check        Plan and execute an outward motion and return; save evidence.
   check-cell   Verify shared collision geometry, rejection, and shelf/tray approaches.
+  check-orders [nominal|shifted]  Verify real grasp, transport, and release on a fresh cell.
   check-camera Verify image alignment, optical frame, and 3D reconstruction.
   collect-data Capture labeled layouts for detector training and evaluation.
   train-detector Fit the CPU detector and score the held-out layouts.

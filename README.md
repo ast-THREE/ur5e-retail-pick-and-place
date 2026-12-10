@@ -1,10 +1,57 @@
 # UR5e vision-guided pick-and-place
 
-Wipro robotics assignment. A simulated UR5e faces a two-level retail shelf,
-three dynamic product boxes, and a placement tray. MoveIt executes
-collision-checked approaches. A fixed RGB-D camera and trained CPU detector
-publish product positions in the planning frame. Gripper actuation and
-`/order` execution are the remaining milestones.
+Wipro robotics assignment. Send a product list on `/order` to pick cartons
+from a retail shelf and place them in a tray. A trained CPU model locates the
+cartons from a fixed RGB-D camera. MoveIt plans for the official UR5e and its
+suction cup, and Gazebo simulates the grasp, transport, and release.
+
+## Run a three-product order
+
+Use an x86-64 Linux desktop with Docker Engine, the Compose plugin, X11 or
+XWayland, and `xauth`. From the clone, run:
+
+```bash
+./scripts/sim.sh up
+```
+
+After Gazebo opens:
+
+```bash
+./scripts/sim.sh focus
+./scripts/sim.sh exec ros2 topic echo /order_status
+```
+
+From another terminal, confirm `data: true` on the readiness topic and submit:
+
+```bash
+./scripts/sim.sh exec ros2 topic echo /cell/orders_ready std_msgs/msg/Bool \
+  --qos-durability transient_local --filter 'm.data' --once --timeout 60
+./scripts/sim.sh exec ros2 topic pub --once /order std_msgs/msg/String \
+  '{data: "{\"order_id\":\"demo-001\",\"items\":[\"cereal_box\",\"tea_box\",\"juice_carton\"]}"}'
+```
+
+Watch Gazebo and the status topic. A successful order ends with
+`{"event":"completed",...}` after the robot clears the tray and returns to its
+observation posture. Restart with `./scripts/sim.sh up` to restock.
+
+## Reproduce verification
+
+Run these in sequence. Each `up` resets the physical cell and builds the ROS overlay.
+
+```bash
+./scripts/sim.sh up
+./scripts/sim.sh check-orders nominal
+./scripts/sim.sh up
+./scripts/sim.sh check-orders shifted
+```
+
+Both scenarios check MoveIt's attached body during transport, measure lift
+and final placement against independent Gazebo poses, and verify release.
+The shifted scenario moves tea on the shelf and changes the order sequence.
+The nominal scenario also exercises missing stock, an invalid ID, duplicate
+products, and a suction request with the cup away from the carton. Both
+check busy-order and accepted-ID replay rejection. The test commands drive the
+arm and consume stock, so run them from a fresh simulation.
 
 ## Environment
 
@@ -13,11 +60,12 @@ publish product positions in the planning frame. Gripper actuation and
 - Container: Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic, MoveIt 2.
 - Robot: official Universal Robots `ur_simulation_gz`, `ur_description`, and
   `ur_moveit_config` binary packages, with `ur_type:=ur5e`.
-- Cell: our `wipro_cell_bringup` ROS package composes the official launches,
-  generates Gazebo geometry, and initializes MoveIt's collision scene.
+- Cell: `wipro_cell_bringup` composes the official launches, creates both
+  world representations, and coordinates orders.
 - Perception: `wipro_perception` groups synchronized camera frames, runs the
   trained OpenCV random forest, and projects the detected product faces into
   the planning frame.
+- Gripper: `wipro_suction` supplies the URDF cup and Gazebo system plugin.
 - Graphics: X11 or XWayland. The launcher uses Mesa/DRI when `/dev/dri` exists;
   software rendering is available. An NVIDIA container runtime is not required.
 
@@ -61,7 +109,24 @@ The package's `urdf/ur5e.urdf.xacro` is a small wrapper around the official robo
 It makes the URDF robot name `ur5e` agree with the official Jazzy MoveIt SRDF.
 The stock launch otherwise names the URDF `ur` and emits a semantic-name mismatch.
 Robot links, inertial data, meshes, joints, and control configuration remain
-provided by the official packages.
+provided by the official packages. The wrapper also mounts the suction cup
+on the official `tool0` frame.
+
+## Order and gripper interfaces
+
+| ROS topic | Contract |
+|---|---|
+| `/order` | `std_msgs/String` containing JSON with an `items` array. Use the exact IDs shown above. The optional `order_id` correlates feedback and is assigned by the node if omitted. |
+| `/order_status` | JSON in `std_msgs/String`. Use `order_id` to track acceptance, phases, detections, placement, and terminal results. |
+| `/cell/orders_ready` | Latched `std_msgs/Bool` published after initialization and cleared on a motion, grasp, or scene fault. |
+| `/cell/suction/command` and `/cell/suction/state` | Token-matched `std_msgs/String` actuation and acknowledgment bridged through `ros_gz_bridge`. The order executor owns the gripper during a run. |
+
+The executor checks stock before it starts an order and observes each item
+again before picking it. Unknown, duplicate, already placed, and overlapping
+orders receive a rejection status. Missing stock produces `stopped`.
+A motion, seal, or scene error produces `failed` with the latest known grasp
+state. Restart the simulation after a fault. This resets the arm, stock,
+tray occupancy and accepted IDs together.
 
 ## Verify the retail cell
 
@@ -229,6 +294,8 @@ Cartesian goals, simulation time, and an interview explanation. Read
 `docs/retail-cell-concepts.md` for shared scene geometry, IK, collision checking,
 and the original commissioning sequence. See `docs/perception-concepts.md` for
 camera calibration, the training method, and the perception-to-motion link.
+See `docs/interview-guide.md` for design decisions, failure handling, and the
+scope of the measurements.
 
 - [UR Gazebo simulation](https://github.com/UniversalRobots/Universal_Robots_ROS2_GZ_Simulation/tree/jazzy)
 - [UR ROS 2 driver and MoveIt configuration](https://github.com/UniversalRobots/Universal_Robots_ROS2_Driver/tree/jazzy)

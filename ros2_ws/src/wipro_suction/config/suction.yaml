@@ -1,0 +1,6 @@
+# Cup tip relative to tool0, and admissible seal geometry in SI units.
+tip_offset_m: 0.094
+radius_m: 0.024
+max_gap_m: 0.017
+max_penetration_m: 0.002
+min_normal_alignment: 0.985

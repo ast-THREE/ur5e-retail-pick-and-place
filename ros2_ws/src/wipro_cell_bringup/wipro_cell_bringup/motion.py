@@ -4,10 +4,10 @@ import math
 import xml.etree.ElementTree as ET
 
 from action_msgs.msg import GoalStatus
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import Pose, PoseStamped
 from moveit_msgs.action import ExecuteTrajectory
-from moveit_msgs.msg import Constraints, JointConstraint, MoveItErrorCodes, RobotState
-from moveit_msgs.srv import GetMotionPlan, GetPositionFK, GetPositionIK, GetStateValidity
+from moveit_msgs.msg import Constraints, JointConstraint, MotionPlanResponse, MoveItErrorCodes, RobotState
+from moveit_msgs.srv import GetCartesianPath, GetMotionPlan, GetPositionFK, GetPositionIK, GetStateValidity
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.node import Node
@@ -31,6 +31,7 @@ class RobotClient(Node):
         self.ik_client = self.create_client(GetPositionIK, "/compute_ik")
         self.fk_client = self.create_client(GetPositionFK, "/compute_fk")
         self.validity_client = self.create_client(GetStateValidity, "/check_state_validity")
+        self.cartesian_client = self.create_client(GetCartesianPath, "/compute_cartesian_path")
         self.execute_client = ActionClient(self, ExecuteTrajectory, "/execute_trajectory")
         self.description_client = self.create_client(GetParameters, "/robot_state_publisher/get_parameters")
         self.joint_limits = None
@@ -45,6 +46,8 @@ class RobotClient(Node):
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"Timed out waiting for {description}")
             rclpy.spin_once(self, timeout_sec=0.1)
+        if not rclpy.ok():
+            raise InterruptedError(f"ROS shutdown while waiting for {description}")
 
     def result(self, future, timeout, description):
         self.wait_until(future.done, timeout, description)
@@ -91,8 +94,8 @@ class RobotClient(Node):
         ik.robot_state = self.state(reference)
         pose = PoseStamped()
         pose.header.frame_id = "world"
-        pose.pose.position.x, pose.pose.position.y, pose.pose.position.z = position
-        pose.pose.orientation.x, pose.pose.orientation.y, pose.pose.orientation.z, pose.pose.orientation.w = orientation
+        pose.pose.position.x, pose.pose.position.y, pose.pose.position.z = map(float, position)
+        pose.pose.orientation.x, pose.pose.orientation.y, pose.pose.orientation.z, pose.pose.orientation.w = map(float, orientation)
         ik.pose_stamped = pose
         response = self.service(self.ik_client, request, "inverse kinematics")
         if response.error_code.val != MoveItErrorCodes.SUCCESS:
@@ -128,7 +131,7 @@ class RobotClient(Node):
         return self.service(self.validity_client, GetStateValidity.Request(
             robot_state=self.state(joints), group_name="ur_manipulator"), "state collision check")
 
-    def plan(self, target, name, allowed_time=10.0):
+    def plan(self, target, name, allowed_time=10.0, scaling=0.15):
         request = GetMotionPlan.Request()
         motion = request.motion_plan_request
         motion.group_name, motion.pipeline_id = "ur_manipulator", "ompl"
@@ -136,14 +139,38 @@ class RobotClient(Node):
         # It does not define a named RRTConnectkConfigDefault configuration.
         motion.start_state = self.state(self.measured())
         motion.allowed_planning_time, motion.num_planning_attempts = allowed_time, 3
-        motion.max_velocity_scaling_factor = 0.15
-        motion.max_acceleration_scaling_factor = 0.15
+        motion.max_velocity_scaling_factor = float(scaling)
+        motion.max_acceleration_scaling_factor = float(scaling)
         goal = Constraints(name=name)
         goal.joint_constraints = [JointConstraint(joint_name=j, position=float(target[j]),
             tolerance_above=0.003, tolerance_below=0.003, weight=1.0) for j in JOINTS]
         motion.goal_constraints = [goal]
         self.get_logger().info(f"Planning {name}")
         return self.service(self.plan_client, request, f"planning {name}").motion_plan_response
+
+    def cartesian(self, position, orientation, name):
+        """Require the entire collision-checked straight segment before moving."""
+        waypoint = Pose()
+        waypoint.position.x, waypoint.position.y, waypoint.position.z = map(float, position)
+        waypoint.orientation.x, waypoint.orientation.y, waypoint.orientation.z, waypoint.orientation.w = map(float, orientation)
+        request = GetCartesianPath.Request(
+            start_state=self.state(self.measured()), group_name="ur_manipulator", link_name="tool0",
+            waypoints=[waypoint], max_step=0.008, jump_threshold=0.0, revolute_jump_threshold=0.16,
+            avoid_collisions=True, max_velocity_scaling_factor=0.16, max_acceleration_scaling_factor=0.16,
+            cartesian_speed_limited_link="tool0", max_cartesian_speed=0.12,
+        )
+        request.header.frame_id = "world"
+        result = self.service(self.cartesian_client, request, f"Cartesian path for {name}")
+        trajectory = result.solution.joint_trajectory
+        if result.error_code.val != MoveItErrorCodes.SUCCESS or result.fraction < 0.999 or len(trajectory.points) < 2:
+            raise RuntimeError(f"Cartesian path for {name} reached {result.fraction:.1%}, error {result.error_code.val}")
+        # Bound the executed joint steps independently of the distro's jump filter.
+        for a, b in zip(trajectory.points, trajectory.points[1:]):
+            if max(abs(x-y) for x, y in zip(a.positions, b.positions)) > 0.17:
+                raise RuntimeError(f"Joint discontinuity in Cartesian path for {name}")
+        plan = MotionPlanResponse(trajectory=result.solution, error_code=result.error_code)
+        target = dict(zip(trajectory.joint_names, trajectory.points[-1].positions))
+        return plan, target
 
     def execute(self, plan, target, name):
         if plan.error_code.val != MoveItErrorCodes.SUCCESS:

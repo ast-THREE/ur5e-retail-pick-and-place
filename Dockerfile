@@ -18,7 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Runtime controllers do not depend on their optional ROS command-line tools.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ros-jazzy-ros2controlcli python3-opencv \
+    ros-jazzy-ros2controlcli python3-opencv python3-scipy \
     && dpkg-query -W -f='${binary:Package}\t${Version}\n' > /opt/wipro-package-versions.tsv \
     && rm -rf /var/lib/apt/lists/*
 

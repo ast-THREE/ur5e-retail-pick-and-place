@@ -1,13 +1,14 @@
 """Compose official UR launches with a generated retail world and collision node."""
 from pathlib import Path
 import math
+import yaml
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, LogInfo, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node
+from launch_ros.actions import Node, SetParametersFromFile
 
 from wipro_cell_bringup.scene import load_scene, world_xml
 
@@ -20,7 +21,9 @@ def launch_setup(context):
     generated = Path.home() / ".ros/wipro_cell/retail_cell.sdf"
     generated.parent.mkdir(parents=True, exist_ok=True)
     config = load_scene(scene_path)
-    generated.write_text(world_xml(config))
+    suction_path = Path(get_package_share_directory("wipro_suction")) / "config/suction.yaml"
+    suction = yaml.safe_load(suction_path.read_text())
+    generated.write_text(world_xml(config, suction))
     ur_share = Path(get_package_share_directory("ur_simulation_gz"))
     moveit_share = Path(get_package_share_directory("ur_moveit_config"))
     simulation = IncludeLaunchDescription(
@@ -44,9 +47,23 @@ def launch_setup(context):
     )
     # Capture display options before the first include changes shared launch
     # arguments. Keep the shared context for UR's deferred OnProcessExit actions.
-    actions = [simulation, moveit, scene]
+    suction_bridge = Node(
+        package="ros_gz_bridge", executable="parameter_bridge", name="suction_bridge",
+        arguments=["/cell/suction/command@std_msgs/msg/String]gz.msgs.StringMsg",
+                   "/cell/suction/state@std_msgs/msg/String[gz.msgs.StringMsg"],
+        output="screen",
+    )
+    actions = [
+        simulation, SetParametersFromFile(str(share / "config/moveit_cell.yaml")),
+        moveit, scene, suction_bridge,
+    ]
     if "camera" in config:
         actions.extend(camera_actions(context, share, config))
+    if "task" in config and LaunchConfiguration("start_orders").perform(context).lower() == "true":
+        actions.append(Node(
+            package="wipro_cell_bringup", executable="execute_orders", output="screen",
+            parameters=[{"scene_config": scene_path, "use_sim_time": True}],
+        ))
     return actions
 
 
@@ -98,6 +115,7 @@ def generate_launch_description():
         DeclareLaunchArgument("gazebo_gui", default_value="true"),
         DeclareLaunchArgument("launch_rviz", default_value="true"),
         DeclareLaunchArgument("start_detector", default_value="true"),
+        DeclareLaunchArgument("start_orders", default_value="true"),
         DeclareLaunchArgument("detector_model", default_value=""),
         OpaqueFunction(function=launch_setup),
     ])

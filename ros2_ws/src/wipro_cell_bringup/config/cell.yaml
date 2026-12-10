@@ -2,6 +2,24 @@
 # Shared source for BOTH Gazebo bodies and MoveIt collision geometry.
 world_name: retail_cell
 frame_id: world
+task:
+  # Joint order is shoulder pan, shoulder lift, elbow, wrist 1, wrist 2, wrist 3.
+  observe_joints_rad: [0.0, -1.57, 0.0, -1.57, 0.0, 0.0]
+  # Bias IK toward the elbow-up branch. Shoulder pan is set from the target XY.
+  shelf_ik_seed_rad: [0.0, -1.65, 1.70, -0.10, 1.10, -1.57]
+  tray_ik_seed_rad: [0.0, -1.10, 1.20, 0.20, -0.55, -1.57]
+  # Conservative OMPL execution scaling for the stock simulated controller.
+  joint_motion_scaling: 0.17
+  return_motion_scaling: 0.13
+  # Fill the farther row first so the cup can approach each remaining slot.
+  tray_slots_xy_m: [[0.10, -0.68], [0.10, -0.52], [-0.085, -0.60]]
+  pregrasp_gap_m: 0.105
+  seal_gap_m: 0.008
+  lift_m: 0.032
+  upper_shelf_lift_backoff_m: 0.080
+  shelf_clearance_m: 0.045
+  preplace_height_m: 0.14
+  release_height_m: 0.018
 camera:
   # Gazebo link pose in world: x y z roll pitch yaw. The lens faces local +X.
   pose: [-0.30, 0.76, 0.78, 0.0, 0.16, -0.70]
@@ -50,8 +68,7 @@ items:
     position: [0.64, 0.0, 0.77]
     mass: 0.25
     color: [0.18, 0.48, 0.90, 1.0]
-# These are commissioning waypoints for tool0, BEFORE adding the suction cup.
-# They are not perception outputs. Runtime grasp targets will come from vision.
+# Commissioning standoffs for tool0, separate from runtime vision targets.
 # Tool +Z faces the shelf (+world X); the tray waypoint points +Z downward.
 approaches:
   - {id: cereal_approach, position: [0.43, -0.21, 0.41], orientation: [0.0, 0.7071067811865476, 0.0, 0.7071067811865476]}

@@ -1,0 +1,6 @@
+move_group:
+  ros__parameters:
+    ompl:
+      ur_manipulator:
+        # Resolve narrow fixture edges that the default sampling can skip.
+        longest_valid_segment_fraction: 0.001

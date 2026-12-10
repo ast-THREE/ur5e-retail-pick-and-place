@@ -77,7 +77,7 @@ def add_body(world, obj, dynamic=False):
         box_visual(link, "brand_stripe", [0.0006, y*0.82, z*0.09], obj["color"], [-x/2-0.0006, 0, z*0.02])
 
 
-def world_xml(scene):
+def world_xml(scene, suction=None):
     root = ET.Element("sdf", version="1.9")
     world = add(root, "world", name=scene["world_name"])
     physics = add(world, "physics", name="1ms", type="ignored")
@@ -105,6 +105,14 @@ def world_xml(scene):
         add_body(world, obj, dynamic=True)
     if "camera" in scene:
         add_camera(world, scene["camera"])
+    if suction is not None:
+        system = add(world, "plugin", filename="libwipro_suction_system.so", name="wipro::SuctionSystem")
+        for key, value in suction.items():
+            add(system, key, value)
+        for item in scene["items"]:
+            product = add(system, "product")
+            add(product, "id", item["id"])
+            add(product, "size", numbers(item["size"]))
     ET.indent(root, space="  ")
     return '<?xml version="1.0"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
 
