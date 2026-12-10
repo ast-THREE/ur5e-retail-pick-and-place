@@ -63,9 +63,10 @@ def allow_contact(matrix, name, fixture):
 
 
 class GraspScene:
-    def __init__(self, node, items):
+    def __init__(self, node, items, carry_margin):
         self.node = node
         self.items = {item["id"]: {"size": item["size"], "color": item["color"]} for item in items}
+        self.carry_margin = carry_margin
         self.apply_client = node.create_client(ApplyPlanningScene, "/apply_planning_scene")
         self.get_client = node.create_client(GetPlanningScene, "/get_planning_scene")
 
@@ -99,9 +100,10 @@ class GraspScene:
                        colors=[self.color(name) for name in poses])
 
     def attach(self, name, pose_in_cup, matrix):
+        size = [length + 2 * self.carry_margin for length in self.items[name]["size"]]
         carried = AttachedCollisionObject(
             link_name=CUP_LINK, touch_links=[CUP_LINK],
-            object=collision_box(name, pose_in_cup, self.items[name]["size"], CUP_LINK),
+            object=collision_box(name, pose_in_cup, size, CUP_LINK),
         )
         # MoveIt removes a same-ID world body when it attaches the object.
         self.apply(attached=[carried], matrix=matrix, colors=[self.color(name)])

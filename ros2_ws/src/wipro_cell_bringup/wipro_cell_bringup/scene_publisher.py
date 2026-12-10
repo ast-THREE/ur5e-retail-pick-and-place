@@ -1,8 +1,4 @@
-"""Apply the configured commissioning scene to MoveIt, with explicit readiness.
-
-Only applies at startup or through /cell/reapply_scene. Continually overwriting
-items would later undo perception updates or reinsert an already picked item.
-"""
+"""Initialize MoveIt's scene once and publish readiness."""
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
@@ -14,7 +10,6 @@ from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from shape_msgs.msg import SolidPrimitive
 from std_msgs.msg import Bool, ColorRGBA
-from std_srvs.srv import Trigger
 from visualization_msgs.msg import Marker, MarkerArray
 
 from .scene import load_scene
@@ -46,7 +41,6 @@ class ScenePublisher(Node):
         self.pending = None
         self.applied = False
         self.timer = self.create_timer(0.5, self.try_apply)
-        self.service = self.create_service(Trigger, "/cell/reapply_scene", self.reapply)
 
     def try_apply(self):
         if self.applied or self.pending is not None or not self.client.service_is_ready():
@@ -66,6 +60,7 @@ class ScenePublisher(Node):
             if not future.result().success:
                 raise RuntimeError("MoveIt rejected scene")
             self.applied = True
+            self.timer.cancel()
             self.ready_pub.publish(Bool(data=True))
             labels = MarkerArray()
             for index, obj in enumerate(self.scene["items"]):
@@ -85,14 +80,6 @@ class ScenePublisher(Node):
             self.get_logger().info(f"Applied {len(self.scene['static_boxes'])} fixed and {len(self.scene['items'])} item collision objects; cell scene ready")
         except Exception as exc:
             self.get_logger().error(f"Scene application failed: {exc}; retrying")
-
-    def reapply(self, request, response):
-        # Explicit commissioning reset. This does NOT reset Gazebo product poses.
-        self.applied = False
-        self.ready_pub.publish(Bool(data=False))
-        response.success = True
-        response.message = "Configured scene scheduled for reapplication; this does not reset Gazebo"
-        return response
 
 
 def main():

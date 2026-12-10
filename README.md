@@ -47,15 +47,25 @@ Run these in sequence. Each `up` resets the physical cell and builds the ROS ove
 ./scripts/sim.sh check-orders nominal
 ./scripts/sim.sh up
 ./scripts/sim.sh check-orders shifted
+./scripts/sim.sh up
+./scripts/sim.sh check-orders split
 ```
 
-Both scenarios check MoveIt's attached body during transport, measure lift
+All three scenarios check MoveIt's attached body during transport, measure lift
 and final placement against independent Gazebo poses, and verify release.
 The shifted scenario moves tea on the shelf and changes the order sequence.
+The split scenario places one carton, then two more on a separate order
+without restocking.
 The nominal scenario also exercises missing stock, an invalid ID, duplicate
-products, and a suction request with the cup away from the carton. Both
-check busy-order and accepted-ID replay rejection. The test commands drive the
-arm and consume stock, so run them from a fresh simulation.
+products, and suction requests while paused and away from the carton. The
+checks also cover busy-order and accepted-ID replay rejection. Run the test
+commands from a fresh simulation because they drive the arm and consume stock.
+
+To check order failure handling without moving the robot:
+
+```bash
+./scripts/sim.sh exec python3 -m unittest discover -s /workspace/ros2_ws/src/wipro_cell_bringup/test
+```
 
 ## Environment
 
@@ -122,15 +132,17 @@ on the official `tool0` frame.
 |---|---|
 | `/order` | `std_msgs/String` containing JSON with an `items` array. Use the exact IDs shown above. The optional `order_id` correlates feedback and is assigned by the node if omitted. |
 | `/order_status` | JSON in `std_msgs/String`. Use `order_id` to track acceptance, phases, detections, placement, and terminal results. |
-| `/cell/orders_ready` | Latched `std_msgs/Bool` published after initialization and cleared on a motion, grasp, or scene fault. |
+| `/cell/orders_ready` | Latched `std_msgs/Bool`. Readiness requires the planning scene, active trajectory controller, suction connection and a recent detector frame. Faults clear readiness. |
 | `/cell/suction/command` and `/cell/suction/state` | Token-matched `std_msgs/String` actuation and acknowledgment bridged through `ros_gz_bridge`. The order executor owns the gripper during a run. |
 
 The executor checks stock before it starts an order and observes each item
 again before picking it. Unknown, duplicate, already placed, and overlapping
 orders receive a rejection status. Missing stock produces `stopped`.
-A motion, seal, or scene error produces `failed` with the latest known grasp
-state. Restart the simulation after a fault. This resets the arm, stock,
-tray occupancy and accepted IDs together.
+A missing or stale detector stream during an order produces `failed`, as do
+motion, seal, and scene errors. The status includes the latest acknowledged
+grasp state. A motion timeout requests cancellation when it can obtain the
+action goal handle. Use `./scripts/sim.sh up` after a fault to reset the
+arm, stock, tray occupancy and accepted IDs together.
 
 ## Verify the retail cell
 
@@ -173,8 +185,9 @@ The collision node applies the scene once through `/apply_planning_scene` and
 publishes latched readiness on `/cell/scene_ready`. It does not continually
 overwrite object positions, which would undo later perception and grasp updates.
 
-`/cell/reapply_scene` is an explicit commissioning-only reset of the MoveIt
-scene. It does not reset Gazebo. Restart the cell to reset both consistently.
+Restart the cell with `./scripts/sim.sh up` to reset Gazebo, MoveIt, and the
+executor together. Gazebo's GUI reset resets the simulation without
+reinitializing the rest of the ROS stack.
 
 ## Camera and learned perception
 

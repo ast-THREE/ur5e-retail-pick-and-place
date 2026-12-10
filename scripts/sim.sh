@@ -117,7 +117,7 @@ Usage: ./scripts/sim.sh <command>
   logs -f      Follow launch logs (Ctrl+C leaves the simulation running).
   check        Plan and execute an outward motion and return; save evidence.
   check-cell   Verify shared collision geometry, rejection, and shelf/tray approaches.
-  check-orders [nominal|shifted]  Verify real grasp, transport, and release on a fresh cell.
+  check-orders [nominal|shifted|split]  Verify grasp, transport, and release on a fresh cell.
   check-camera Verify image alignment, optical frame, and 3D reconstruction.
   collect-data Capture labeled layouts for detector training and evaluation.
   train-detector Fit the CPU detector and score the held-out layouts.

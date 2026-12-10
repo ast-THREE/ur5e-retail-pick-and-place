@@ -38,8 +38,40 @@ class Order:
     items: tuple[str, ...]
 
 
-def parse_order(data):
-    payload = json.loads(data)
+class ProductUnavailable(Exception):
+    """A requested product was absent from a fresh shelf observation."""
+
+
+def load_task(config):
+    task = config["task"]
+    for fixture in ("shelf_lower", "shelf_upper", "tray_base"):
+        if not any(body["id"] == fixture for body in config["static_boxes"]):
+            raise ValueError(f"Order task requires fixture {fixture}")
+    for key in ("observe_joints_rad", "shelf_ik_seed_rad", "tray_ik_seed_rad"):
+        values = task.get(key)
+        if not isinstance(values, list) or len(values) != len(JOINTS) or not all(
+                isinstance(value, (int, float)) and math.isfinite(value) for value in values):
+            raise ValueError(f"Expected six finite joint angles in task.{key}")
+    slots = task.get("tray_slots_xy_m")
+    if not isinstance(slots, list) or not slots or any(
+            not isinstance(slot, list) or len(slot) != 2 or not all(
+                isinstance(value, (int, float)) and math.isfinite(value) for value in slot)
+            for slot in slots):
+        raise ValueError("Expected finite XY pairs in task.tray_slots_xy_m")
+    for key in ("pregrasp_gap_m", "seal_gap_m", "lift_m", "upper_shelf_lift_backoff_m",
+                "carried_collision_margin_m", "shelf_clearance_m", "preplace_height_m", "release_height_m",
+                "joint_motion_scaling", "return_motion_scaling"):
+        value = task.get(key)
+        if not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+            raise ValueError(f"Expected a finite positive value in task.{key}")
+        if key.endswith("_scaling") and value > 1.0:
+            raise ValueError(f"Expected task.{key} no greater than 1.0")
+    if task["carried_collision_margin_m"] >= min(task["lift_m"], task["release_height_m"]):
+        raise ValueError("The carried collision margin must fit within the lift and release clearances")
+    return task
+
+
+def parse_order(payload):
     if not isinstance(payload, dict):
         raise ValueError("expected a JSON object")
     order_id = payload.get("order_id", uuid4().hex[:12])
@@ -59,10 +91,10 @@ class OrderNode(RobotClient):
         share = Path(get_package_share_directory("wipro_cell_bringup"))
         self.declare_parameter("scene_config", str(share / "config/cell.yaml"))
         config = load_scene(self.get_parameter("scene_config").value)
-        self.task = config["task"]
+        self.task = load_task(config)
         suction_path = Path(get_package_share_directory("wipro_suction")) / "config/suction.yaml"
         self.tip = yaml.safe_load(suction_path.read_text())["tip_offset_m"]
-        self.scene = GraspScene(self, config["items"])
+        self.scene = GraspScene(self, config["items"], self.task["carried_collision_margin_m"])
         self.suction = Suction(self)
         self.fixtures = {body["id"]: body for body in config["static_boxes"]}
         self.home = dict(zip(JOINTS, self.task["observe_joints_rad"]))
@@ -105,7 +137,7 @@ class OrderNode(RobotClient):
             envelope = json.loads(message.data)
             if isinstance(envelope, dict) and isinstance(envelope.get("order_id"), str):
                 order_id = envelope["order_id"][:64]
-            order = parse_order(message.data)
+            order = parse_order(envelope)
             order_id = order.order_id
             unknown = set(order.items) - self.scene.items.keys()
             already_placed = set(order.items) & self.placed.keys()
@@ -133,20 +165,30 @@ class OrderNode(RobotClient):
         self.stage = stage
         self.publish("phase", self.active.order_id, phase=stage, item=self.current_item, **info)
 
+    def fresh_frame(self, after=0):
+        frame = self.latest
+        if frame is None or frame.header.frame_id != "world":
+            return None
+        stamp = Time.from_msg(frame.header.stamp).nanoseconds
+        age = self.get_clock().now().nanoseconds - stamp
+        if stamp < after or not -100_000_000 <= age <= MAX_DETECTION_AGE_NS:
+            return None
+        return frame
+
     def observe(self, wanted, timeout=5.0):
         """Require a fresh observation after this call, at the viewing posture."""
         after = self.get_clock().now().nanoseconds
         poses = {}
+        saw_frame = False
 
         def has_products():
-            if self.latest is None or self.latest.header.frame_id != "world":
+            nonlocal saw_frame
+            frame = self.fresh_frame(after)
+            if frame is None:
                 return False
-            stamp = Time.from_msg(self.latest.header.stamp).nanoseconds
-            age = self.get_clock().now().nanoseconds - stamp
-            if stamp < after or age > MAX_DETECTION_AGE_NS:
-                return False
+            saw_frame = True
             poses.clear()
-            for detection in self.latest.detections:
+            for detection in frame.detections:
                 name = detection.id
                 if (name in self.scene.items and name not in self.placed and detection.results and
                         detection.results[0].hypothesis.score >= 0.65):
@@ -158,8 +200,10 @@ class OrderNode(RobotClient):
         try:
             self.wait_until(has_products, timeout, "fresh product detections")
         except TimeoutError as exc:
+            if not saw_frame:
+                raise TimeoutError(f"No fresh world-frame messages on {DETECTIONS_TOPIC}") from exc
             missing = sorted(set(wanted) - poses.keys())
-            raise LookupError(f"products absent or occluded: {', '.join(missing)}") from exc
+            raise ProductUnavailable(f"products absent or occluded: {', '.join(missing)}") from exc
         return poses
 
     def top(self, fixture):
@@ -280,9 +324,9 @@ class OrderNode(RobotClient):
                 self.phase("return")
                 self.go_home()
             self.publish("completed", order.order_id, placed=self.completed_items)
-        except LookupError as exc:
+        except ProductUnavailable as exc:
             self.publish("stopped", order.order_id, phase=self.stage, reason=str(exc), placed=self.completed_items)
-        except (RuntimeError, TimeoutError, ValueError) as exc:
+        except (RuntimeError, TimeoutError, ValueError, LookupError) as exc:
             # Preserve the cup state on motion/scene errors. A restart restores
             # body positions and the two scenes together.
             self.faulted = True
@@ -297,7 +341,9 @@ class OrderNode(RobotClient):
     def serve(self):
         self.wait_until(lambda: self.scene_ready, 60, "MoveIt cell scene")
         self.measured()
+        self.wait_for_control()
         self.suction.require("status")
+        self.wait_until(self.fresh_frame, 30, "first world-frame detection message")
         self.ready = True
         self.ready_pub.publish(Bool(data=True))
         self.publish("ready", products=list(self.scene.items))

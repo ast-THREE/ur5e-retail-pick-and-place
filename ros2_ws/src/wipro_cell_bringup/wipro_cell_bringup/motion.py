@@ -4,6 +4,8 @@ import math
 import xml.etree.ElementTree as ET
 
 from action_msgs.msg import GoalStatus
+from control_msgs.action import FollowJointTrajectory
+from controller_manager_msgs.srv import ListControllers
 from geometry_msgs.msg import Pose, PoseStamped
 from moveit_msgs.action import ExecuteTrajectory
 from moveit_msgs.msg import Constraints, JointConstraint, MotionPlanResponse, MoveItErrorCodes, RobotState
@@ -18,6 +20,7 @@ from rcl_interfaces.srv import GetParameters
 
 JOINTS = ["shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint",
           "wrist_1_joint", "wrist_2_joint", "wrist_3_joint"]
+SIM_CONTROLLER = "scaled_joint_trajectory_controller"
 
 
 class RobotClient(Node):
@@ -33,6 +36,9 @@ class RobotClient(Node):
         self.validity_client = self.create_client(GetStateValidity, "/check_state_validity")
         self.cartesian_client = self.create_client(GetCartesianPath, "/compute_cartesian_path")
         self.execute_client = ActionClient(self, ExecuteTrajectory, "/execute_trajectory")
+        self.control_client = ActionClient(self, FollowJointTrajectory,
+                                           f"/{SIM_CONTROLLER}/follow_joint_trajectory")
+        self.controllers_client = self.create_client(ListControllers, "/controller_manager/list_controllers")
         self.description_client = self.create_client(GetParameters, "/robot_state_publisher/get_parameters")
         self.joint_limits = None
 
@@ -66,6 +72,22 @@ class RobotClient(Node):
                         90, "measured joint positions")
         self.wait_until(lambda: self.get_clock().now().nanoseconds > 0, 30, "simulation clock")
         return {j: self.joints[j] for j in JOINTS}
+
+    def wait_for_control(self):
+        """Joint feedback can arrive before the trajectory controller is active."""
+        self.wait_until(self.control_client.server_is_ready, 45, f"{SIM_CONTROLLER} action")
+        checked_at = 0.0
+
+        def active():
+            nonlocal checked_at
+            if time.monotonic() - checked_at < 0.25:
+                return False
+            status = self.service(self.controllers_client, ListControllers.Request(),
+                                  "controller activation", timeout=3)
+            checked_at = time.monotonic()
+            return any(c.name == SIM_CONTROLLER and c.state == "active" for c in status.controller)
+
+        self.wait_until(active, 15, f"active {SIM_CONTROLLER}")
 
     @staticmethod
     def state(joints):
@@ -172,15 +194,29 @@ class RobotClient(Node):
         target = dict(zip(trajectory.joint_names, trajectory.points[-1].positions))
         return plan, target
 
+    def cancel_late_goal(self, future):
+        try:
+            handle = future.result()
+            if handle is not None and handle.accepted:
+                handle.cancel_goal_async()
+                self.get_logger().warning("Requested cancellation of a late-accepted trajectory")
+        except Exception as exc:
+            self.get_logger().warning(f"Late trajectory cancellation failed: {exc}")
+
     def execute(self, plan, target, name):
         if plan.error_code.val != MoveItErrorCodes.SUCCESS:
             raise RuntimeError(f"Plan failed for {name}: {plan.error_code.val}")
+        self.wait_for_control()
         if not self.execute_client.wait_for_server(timeout_sec=30):
             raise TimeoutError("Trajectory execution server unavailable")
         before = self.measured()
         self.get_logger().info(f"Executing {name}")
-        handle = self.result(self.execute_client.send_goal_async(
-            ExecuteTrajectory.Goal(trajectory=plan.trajectory)), 30, "execution acceptance")
+        sent = self.execute_client.send_goal_async(ExecuteTrajectory.Goal(trajectory=plan.trajectory))
+        try:
+            handle = self.result(sent, 30, "execution acceptance")
+        except TimeoutError:
+            sent.add_done_callback(self.cancel_late_goal)
+            raise
         if not handle.accepted:
             raise RuntimeError(f"Execution rejected for {name}")
         started = time.monotonic()

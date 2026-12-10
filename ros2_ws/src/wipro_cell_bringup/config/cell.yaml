@@ -17,6 +17,8 @@ task:
   seal_gap_m: 0.008
   lift_m: 0.032
   upper_shelf_lift_backoff_m: 0.080
+  # Reserve room for localization and tracking error during carried motion.
+  carried_collision_margin_m: 0.012
   shelf_clearance_m: 0.045
   preplace_height_m: 0.14
   release_height_m: 0.018

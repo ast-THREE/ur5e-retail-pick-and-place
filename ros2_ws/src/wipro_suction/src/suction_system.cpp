@@ -57,8 +57,6 @@ class SuctionSystem final : public gz::sim::System,
   void PreUpdate(const gz::sim::UpdateInfo &info,
                  gz::sim::EntityComponentManager &ecm) override
   {
-    if (info.paused)
-      return;
     std::deque<std::string> pending;
     {
       std::lock_guard<std::mutex> lock(command_mutex_);
@@ -75,7 +73,10 @@ class SuctionSystem final : public gz::sim::System,
         Publish(previous_response_);
         continue;
       }
-      if (operation == "attach")
+      // Answer during pause so a timed-out command cannot act on resume.
+      if (info.paused && (operation == "attach" || operation == "release"))
+        Reply(token, false, "simulation_paused");
+      else if (operation == "attach")
         Attach(token, item, ecm);
       else if (operation == "release")
         Release(token, item, ecm);
