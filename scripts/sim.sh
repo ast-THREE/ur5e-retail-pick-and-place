@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+project_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$project_dir"
+
+export WIPRO_UID=$(id -u)
+export WIPRO_GID=$(id -g)
+export WIPRO_DISPLAY=${DISPLAY:-:0}
+mkdir -p .runtime/home artifacts/baseline
+touch .runtime/xauthority
+chmod 600 .runtime/xauthority
+compose_args=(-p wipro-ur5e -f compose.yaml)
+if [[ -d /dev/dri && ${WIPRO_SOFTWARE_GL:-0} != 1 ]]; then
+  export WIPRO_SOFTWARE_GL=0
+  for dri_node in /dev/dri/renderD*; do
+    if [[ -c $dri_node ]]; then export WIPRO_RENDER_GID=$(stat -c '%g' "$dri_node"); break; fi
+  done
+  for dri_node in /dev/dri/card*; do
+    if [[ -c $dri_node ]]; then export WIPRO_VIDEO_GID=$(stat -c '%g' "$dri_node"); break; fi
+  done
+  compose_args+=(-f compose.graphics.yaml)
+else
+  export WIPRO_SOFTWARE_GL=1
+fi
+
+compose() { docker compose "${compose_args[@]}" "$@"; }
+inside() { compose exec -T simulation /usr/local/bin/wipro-entrypoint "$@"; }
+prepare_gui() {
+  if [[ -z ${DISPLAY:-} ]]; then
+    echo "DISPLAY is unset. Start this from your graphical desktop session." >&2
+    exit 1
+  fi
+  if ! command -v xauth >/dev/null; then
+    echo "Install xauth on the host to share the X11 cookie with the container." >&2
+    exit 1
+  fi
+  # Copy only this display's authorization; do not use xhost +.
+  local cookie
+  cookie=$(xauth nlist "$DISPLAY")
+  if [[ -z $cookie ]]; then
+    echo "No X11 authorization was found for DISPLAY=$DISPLAY." >&2
+    exit 1
+  fi
+  printf '%s\n' "$cookie" | sed 's/^..../ffff/' | xauth -f .runtime/xauthority nmerge -
+}
+
+action=${1:-help}
+if (( $# )); then shift; fi
+case "$action" in
+  build) compose build "$@" ;;
+  up) prepare_gui; compose up -d --build "$@" ;;
+  stop|down) compose down "$@" ;;
+  logs) compose logs --tail 100 "$@" ;;
+  status) compose ps "$@" ;;
+  shell)
+    if [[ -t 0 ]]; then
+      compose exec simulation /usr/local/bin/wipro-entrypoint bash "$@"
+    else
+      inside bash "$@"
+    fi ;;
+  exec) inside "$@" ;;
+  check) inside python3 /workspace/scripts/check_motion.py --output /workspace/artifacts/baseline/motion-check.json "$@" ;;
+  focus)
+    inside gz service -s /gui/move_to/pose --reqtype gz.msgs.GUICamera \
+      --reptype gz.msgs.Boolean --timeout 5000 \
+      --req 'pose: {position: {x: 1.0, y: -1.0, z: 1.0}, orientation: {x: -0.13806283, y: 0.05718750, z: 0.91350536, w: 0.37838631}}' ;;
+  versions)
+    inside cat /opt/wipro-package-versions.tsv > artifacts/baseline/package-versions.tsv
+    docker image inspect wipro-ur5e:jazzy --format '{{.Id}}' > artifacts/baseline/image-id.txt
+    inside bash -c 'cat /etc/os-release; printenv ROS_DISTRO RMW_IMPLEMENTATION ROS_DOMAIN_ID; ros2 pkg xml ur_simulation_gz -t version; ros2 pkg xml moveit_ros_move_group -t version; gz sim --versions' > artifacts/baseline/runtime-versions.txt
+    echo "Version records saved in artifacts/baseline/" ;;
+  help|--help|-h)
+    cat <<'EOF'
+Usage: ./scripts/sim.sh {build|up|status|logs|shell|exec|check|focus|versions|stop}
+  build        Build Ubuntu 24.04 / ROS 2 Jazzy image.
+  up           Start the official UR5e + Gazebo + MoveIt + RViz launch.
+  logs -f      Follow launch logs (Ctrl+C leaves the simulation running).
+  check        Plan and execute an outward motion and return; save evidence.
+  focus        Move the Gazebo viewing camera closer to the robot.
+  shell        Open a ROS-configured shell inside the container.
+  exec CMD...  Run a command inside the ROS environment.
+  versions     Record installed packages and image identity.
+  stop         Stop this project's container.
+
+Set WIPRO_SOFTWARE_GL=1 before 'up' for portable software rendering.
+EOF
+    ;;
+  *) echo "Unknown action: $action" >&2; exit 2 ;;
+esac

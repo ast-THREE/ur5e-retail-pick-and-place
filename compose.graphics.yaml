@@ -1,0 +1,9 @@
+# Optional Mesa/DRI acceleration on Linux. No NVIDIA container runtime needed.
+services:
+  simulation:
+    group_add:
+      - ${WIPRO_RENDER_GID:-109}
+      - ${WIPRO_VIDEO_GID:-44}
+    devices:
+      - /dev/dri:/dev/dri
+

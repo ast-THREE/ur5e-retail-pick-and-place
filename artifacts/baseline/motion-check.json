@@ -1,0 +1,83 @@
+{
+  "checked_at_utc": "2026-12-10T13:47:55.906068+00:00",
+  "success": true,
+  "motions": [
+    {
+      "name": "outward",
+      "planning_error_code": 1,
+      "execution_error_code": 1,
+      "execution_action_status": 4,
+      "trajectory_points": 18,
+      "planning_time_s": 0.012885747999999999,
+      "execution_wall_time_s": 1.758,
+      "before_rad": {
+        "shoulder_pan_joint": 4.687960715121189e-22,
+        "shoulder_lift_joint": -1.5699999999999965,
+        "elbow_joint": 3.061531983965877e-15,
+        "wrist_1_joint": -1.56999999999999,
+        "wrist_2_joint": -5.068581867744963e-15,
+        "wrist_3_joint": 1.413472425682853e-21
+      },
+      "target_rad": {
+        "shoulder_pan_joint": 0.35,
+        "shoulder_lift_joint": -1.5699999999999965,
+        "elbow_joint": -0.49999999999999695,
+        "wrist_1_joint": -1.31999999999999,
+        "wrist_2_joint": -5.068581867744963e-15,
+        "wrist_3_joint": 1.413472425682853e-21
+      },
+      "measured_rad": {
+        "shoulder_pan_joint": 0.35266511616786167,
+        "shoulder_lift_joint": -1.5696852963246242,
+        "elbow_joint": -0.5014465076413189,
+        "wrist_1_joint": -1.3230466175565847,
+        "wrist_2_joint": -0.004632299095955922,
+        "wrist_3_joint": 0.0008633385865681345
+      },
+      "max_target_error_rad": 0.0046322990959508535,
+      "max_measured_movement_rad": 0.501446507641322
+    },
+    {
+      "name": "return_to_start",
+      "planning_error_code": 1,
+      "execution_error_code": 1,
+      "execution_action_status": 4,
+      "trajectory_points": 18,
+      "planning_time_s": 0.016927209,
+      "execution_wall_time_s": 1.704,
+      "before_rad": {
+        "shoulder_pan_joint": 0.35266511616786167,
+        "shoulder_lift_joint": -1.5696852963246242,
+        "elbow_joint": -0.5014465076413189,
+        "wrist_1_joint": -1.3230466175565847,
+        "wrist_2_joint": -0.004632299095955922,
+        "wrist_3_joint": 0.0008633385865681345
+      },
+      "target_rad": {
+        "shoulder_pan_joint": 4.687960715121189e-22,
+        "shoulder_lift_joint": -1.5699999999999965,
+        "elbow_joint": 3.061531983965877e-15,
+        "wrist_1_joint": -1.56999999999999,
+        "wrist_2_joint": -5.068581867744963e-15,
+        "wrist_3_joint": 1.413472425682853e-21
+      },
+      "measured_rad": {
+        "shoulder_pan_joint": 0.0025709548233329494,
+        "shoulder_lift_joint": -1.5742584732786526,
+        "elbow_joint": 0.0017315039755300883,
+        "wrist_1_joint": -1.5692325253479784,
+        "wrist_2_joint": 0.0028164030417352957,
+        "wrist_3_joint": -0.0026634770423864277
+      },
+      "max_target_error_rad": 0.0042584732786561386,
+      "max_measured_movement_rad": 0.503178011616849
+    }
+  ],
+  "hardware_plugin": "gz_ros2_control/GazeboSimSystem",
+  "active_controllers": {
+    "joint_state_broadcaster": "joint_state_broadcaster/JointStateBroadcaster",
+    "scaled_joint_trajectory_controller": "ur_controllers/ScaledJointTrajectoryController"
+  },
+  "joint_state_samples": 1798,
+  "simulation_time_s": 68.006
+}

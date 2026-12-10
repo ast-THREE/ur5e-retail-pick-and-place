@@ -1,0 +1,38 @@
+services:
+  simulation:
+    image: wipro-ur5e:jazzy
+    build:
+      context: .
+      args:
+        ROS_BASE: ${WIPRO_ROS_BASE:-osrf/ros:jazzy-desktop@sha256:2f520187e84304fffb60d19c9a7d8e2e79d563a6e579a090427e5994eb1b8c45}
+        USER_UID: ${WIPRO_UID:-1000}
+        USER_GID: ${WIPRO_GID:-1000}
+    init: true
+    network_mode: host
+    shm_size: 1gb
+    stop_grace_period: 20s
+    command:
+      - ros2
+      - launch
+      - ur_simulation_gz
+      - ur_sim_moveit.launch.py
+      - ur_type:=ur5e
+      - launch_servo:=false
+      - description_file:=/workspace/config/ur5e.urdf.xacro
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "3"
+    environment:
+      DISPLAY: ${WIPRO_DISPLAY:-:0}
+      XAUTHORITY: /tmp/wipro.xauth
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-57}
+      RMW_IMPLEMENTATION: rmw_fastrtps_cpp
+      LIBGL_ALWAYS_SOFTWARE: ${WIPRO_SOFTWARE_GL:-1}
+    volumes:
+      - .:/workspace
+      - ./.runtime/home:/home/robot
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      - ./.runtime/xauthority:/tmp/wipro.xauth:ro
+
