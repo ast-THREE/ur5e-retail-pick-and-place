@@ -32,16 +32,16 @@
   +17 mm gap. It leaves room for the measured camera error and controller
   tracking, while the rim must fit inside the face. A normal alignment of
   at least 0.985 allows about 10° of angle error.
-- After grasping, forward kinematics gives the current world-to-tool pose.
+- After grasping, forward kinematics gives the current tool pose in world.
   Use it and the detected carton pose to save the tool-to-carton transform.
   Multiplying an upright desired carton pose by the inverse of that
   transform gives the release tool pose.
 - During transport the MoveIt box extends 12 mm beyond every carton face.
   A tight planned transit had let the measured tea carton graze the upper
-  shelf as the arm tracked its trajectory. The margin covers localization
-  and tracking deviations and leaves 6 mm above the tray deck at nominal
-  release. Gazebo's collision bodies and the resting MoveIt boxes use the
-  nominal carton dimensions.
+  shelf as the arm tracked its trajectory. We chose the margin empirically
+  for the observed localization and tracking deviations. It leaves 6 mm
+  above the tray deck at nominal release. Gazebo's collision bodies and
+  resting MoveIt boxes use the nominal carton dimensions.
 - The tray deck is 240 mm high and its rim is 290 mm high. For tea, the
   shortest carton, the nominal lower edge of the cup is 240 + 70 + 18 − 24
   = 304 mm at release. The 18 mm drop therefore keeps the cup above the rim
