@@ -1,0 +1,23 @@
+{
+  "model": "OpenCV RTrees",
+  "opencv_version": "4.6.0",
+  "feature_version": 1,
+  "class_names": [
+    "cereal_box",
+    "tea_box",
+    "juice_carton"
+  ],
+  "trees": 36,
+  "max_depth": 11,
+  "training_seed": 517,
+  "dataset_seed": 419,
+  "dataset_manifest_sha256": "a745eaeb270efecb5c1f3716000d078a892c9f84f458c1818bb0c59b1985e702",
+  "samples": 198840,
+  "samples_by_class": {
+    "background": 97200,
+    "cereal_box": 31920,
+    "tea_box": 36540,
+    "juice_carton": 33180
+  },
+  "training_layouts": 108
+}

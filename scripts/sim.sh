@@ -28,6 +28,9 @@ fi
 
 compose() { docker compose "${compose_args[@]}" "$@"; }
 inside() { compose exec -T simulation /usr/local/bin/wipro-entrypoint "$@"; }
+scene_config=/workspace/ros2_ws/src/wipro_cell_bringup/config/cell.yaml
+dataset=/workspace/.runtime/perception-data
+model=/workspace/ros2_ws/src/wipro_perception/models/shelf_forest.xml.gz
 prepare_gui() {
   if [[ -z ${DISPLAY:-} ]]; then
     echo "DISPLAY is unset. Start this from your graphical desktop session." >&2
@@ -72,6 +75,21 @@ case "$action" in
   exec) inside "$@" ;;
   check) inside python3 /workspace/scripts/check_motion.py --output /workspace/artifacts/baseline/motion-check.json "$@" ;;
   check-cell) inside ros2 run wipro_cell_bringup check_cell --output /workspace/artifacts/cell/cell-check.json "$@" ;;
+  check-camera)
+    inside ros2 run wipro_perception check_camera --scene-config "$scene_config" \
+      --output /workspace/artifacts/perception "$@" ;;
+  collect-data)
+    inside ros2 run wipro_perception collect_dataset --scene-config "$scene_config" \
+      --output "$dataset" "$@" ;;
+  train-detector)
+    inside ros2 run wipro_perception train_detector --dataset "$dataset" --model "$model" \
+      --report /workspace/artifacts/perception/training-report.json "$@" ;;
+  check-perception)
+    inside ros2 run wipro_perception check_perception --scene-config "$scene_config" \
+      --output /workspace/artifacts/perception "$@" ;;
+  check-vision-motion)
+    inside ros2 run wipro_cell_bringup vision_approach \
+      --output /workspace/artifacts/perception/vision-approach.json "$@" ;;
   focus)
     if [[ ${WIPRO_SCENE:-retail} == retail ]]; then
       camera_pose='pose: {position: {x: -1.0, y: -1.1, z: 1.15}, orientation: {x: -0.068, y: 0.185, z: 0.341, w: 0.919}}'
@@ -88,12 +106,17 @@ case "$action" in
     echo "Version records saved in artifacts/baseline/" ;;
   help|--help|-h)
     cat <<'EOF'
-Usage: ./scripts/sim.sh {build|up|status|logs|shell|exec|check|check-cell|focus|versions|stop}
+Usage: ./scripts/sim.sh <command>
   build        Build Ubuntu 24.04 / ROS 2 Jazzy image.
   up           Build the overlay and start the UR5e retail cell with MoveIt.
   logs -f      Follow launch logs (Ctrl+C leaves the simulation running).
   check        Plan and execute an outward motion and return; save evidence.
   check-cell   Verify shared collision geometry, rejection, and shelf/tray approaches.
+  check-camera Verify image alignment, optical frame, and 3D reconstruction.
+  collect-data Capture labeled layouts for detector training and evaluation.
+  train-detector Fit the CPU detector and score the held-out layouts.
+  check-perception Verify live ROS detections after moving or removing products.
+  check-vision-motion Execute a standoff approach based on a live detection.
   focus        Move the Gazebo viewing camera closer to the robot.
   shell        Open a ROS-configured shell inside the container.
   exec CMD...  Run a command inside the ROS environment.

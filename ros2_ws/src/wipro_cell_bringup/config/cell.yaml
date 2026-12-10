@@ -2,6 +2,16 @@
 # Shared source for BOTH Gazebo bodies and MoveIt collision geometry.
 world_name: retail_cell
 frame_id: world
+camera:
+  # Gazebo link pose in world: x y z roll pitch yaw. The lens faces local +X.
+  pose: [-0.30, 0.76, 0.78, 0.0, 0.16, -0.70]
+  width: 640
+  height: 480
+  horizontal_fov: 0.9
+  rate_hz: 10.0
+  # Axis-aligned volume of the shelf openings, not individual item locations.
+  workspace_min: [0.495, -0.397, 0.321]
+  workspace_max: [0.88, 0.397, 1.013]
 static_boxes:
   - {id: floor, size: [4.0, 4.0, 0.06], position: [0.0, 0.0, -0.04], color: [0.43, 0.47, 0.50, 1.0]}
   - {id: shelf_back, size: [0.025, 0.82, 1.04], position: [0.90, 0.0, 0.52], color: [0.20, 0.26, 0.31, 1.0]}
@@ -19,6 +29,8 @@ static_boxes:
   - {id: tray_leg_2, size: [0.03, 0.03, 0.23], position: [0.18, -0.47, 0.105], color: [0.19, 0.24, 0.27, 1.0]}
   - {id: tray_leg_3, size: [0.03, 0.03, 0.23], position: [-0.14, -0.73, 0.105], color: [0.19, 0.24, 0.27, 1.0]}
   - {id: tray_leg_4, size: [0.03, 0.03, 0.23], position: [0.18, -0.73, 0.105], color: [0.19, 0.24, 0.27, 1.0]}
+  - {id: camera_stand, size: [0.065, 0.065, 0.76], position: [-0.365, 0.76, 0.37], color: [0.20, 0.24, 0.28, 1.0]}
+  - {id: camera_housing, size: [0.085, 0.108, 0.068], position: [-0.346, 0.76, 0.78], color: [0.16, 0.36, 0.40, 1.0]}
 items:
   - id: cereal_box
     label: CEREAL

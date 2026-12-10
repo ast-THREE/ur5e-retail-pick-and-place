@@ -1,10 +1,10 @@
 # UR5e vision-guided pick-and-place
 
-Wipro robotics assignment. The current milestone is a UR5e beside a two-level
-retail shelf, three dynamic product boxes, and a placement tray. MoveIt plans
-and executes collision-checked approaches to each product and the tray.
-Camera integration, learned perception, gripper actuation, and `/order`
-orchestration are the next milestones.
+Wipro robotics assignment. A simulated UR5e faces a two-level retail shelf,
+three dynamic product boxes, and a placement tray. MoveIt executes
+collision-checked approaches. A fixed RGB-D camera and trained CPU detector
+publish product positions in the planning frame. Gripper actuation and
+`/order` execution are the remaining milestones.
 
 ## Environment
 
@@ -15,6 +15,9 @@ orchestration are the next milestones.
   `ur_moveit_config` binary packages, with `ur_type:=ur5e`.
 - Cell: our `wipro_cell_bringup` ROS package composes the official launches,
   generates Gazebo geometry, and initializes MoveIt's collision scene.
+- Perception: `wipro_perception` groups synchronized camera frames, runs the
+  trained OpenCV random forest, and projects the detected product faces into
+  the planning frame.
 - Graphics: X11 or XWayland. The launcher uses Mesa/DRI when `/dev/dri` exists;
   software rendering is available. An NVIDIA container runtime is not required.
 
@@ -71,7 +74,8 @@ Once the launch has initialized:
 
 The cell check verifies:
 
-1. All 19 MoveIt collision objects match the shared scene configuration.
+1. MoveIt collision objects match the shared scene configuration, including
+   the camera stand and housing.
 2. The three dynamic Gazebo products have settled on their supporting shelves.
 3. A deliberate shelf-intersecting goal is detected and rejected; it is never executed.
 4. IK solves four 6D tool poses: cereal, tea, juice, and tray approaches.
@@ -102,6 +106,51 @@ overwrite object positions, which would undo later perception and grasp updates.
 
 `/cell/reapply_scene` is an explicit commissioning-only reset of the MoveIt
 scene. It does not reset Gazebo. Restart the cell to reset both consistently.
+
+## Camera and learned perception
+
+With the cell in its default arrangement and the arm at its start pose:
+
+```bash
+./scripts/sim.sh check-camera
+./scripts/sim.sh exec ros2 topic echo /cell/detections --once
+./scripts/sim.sh check-perception
+./scripts/sim.sh check-vision-motion --item cereal_box
+```
+
+The camera check projects three known face points into the image and measures
+their actual depth. The live detector check moves the cartons, verifies
+their new coordinates and the absence of a removed product, then restores
+the scene. Run these commands separately from any arm motion.
+`check-vision-motion` uses an observed product face to plan a 17 cm standoff
+approach and return. It expects the default layout and stops if a product has
+moved away from its collision object.
+
+| ROS topic | Data |
+|---|---|
+| `/cell/camera/rgb/image_raw` | 640 × 480 color image |
+| `/cell/camera/depth/image_raw` | Pixel-aligned `32FC1` axial depth in metres |
+| `/cell/camera/camera_info` | Calibrated pinhole intrinsics |
+| `/cell/detections` | Time-stamped `vision_msgs/Detection3DArray` in `world`, including product IDs, center poses, and dimensions |
+| `/cell/camera/detections_overlay` | Detector overlay for an image viewer |
+| `/cell/perception_markers` | RViz markers at estimated front-face centers |
+
+The trained model is in `ros2_ws/src/wipro_perception/models/`. A clean launch
+loads the model automatically when it is present. To reproduce training in
+the same Docker environment:
+
+```bash
+./scripts/sim.sh collect-data
+./scripts/sim.sh train-detector
+./scripts/sim.sh up
+./scripts/sim.sh check-perception
+```
+
+The collector uses simulator truth to label pixels and saves RGB, depth, and
+masks under `.runtime/perception-data/`. It runs only during explicit dataset
+capture. The detection node takes image, depth, calibration, and TF messages
+and uses the configured package dimensions. Model metrics, camera samples,
+and live verification records are in `artifacts/perception/`.
 
 ## Reproduce the earlier empty-world baseline
 
@@ -170,15 +219,16 @@ the image alone does not automatically configure a display server.
 MoveIt can report that no 3D sensor plugin is configured for OctoMap updates,
 and RViz can report that `/recognize_objects` is unavailable. The baseline has
 no perception stack yet. These optional sensing interfaces are not required for
-the measured planning/execution check; they do not demonstrate camera readiness.
-The later camera/perception milestone must be verified separately.
+the measured planning/execution check. The retail camera and detector use their
+own ROS topics listed above.
 
 ## Concepts and upstream references
 
 Read `docs/baseline-concepts.md` for the planning/control data flow, joint versus
 Cartesian goals, simulation time, and an interview explanation. Read
 `docs/retail-cell-concepts.md` for shared scene geometry, IK, collision checking,
-and the distinction between commissioning and perception.
+and the original commissioning sequence. See `docs/perception-concepts.md` for
+camera calibration, the training method, and the perception-to-motion link.
 
 - [UR Gazebo simulation](https://github.com/UniversalRobots/Universal_Robots_ROS2_GZ_Simulation/tree/jazzy)
 - [UR ROS 2 driver and MoveIt configuration](https://github.com/UniversalRobots/Universal_Robots_ROS2_Driver/tree/jazzy)

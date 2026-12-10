@@ -1,0 +1,108 @@
+{
+  "training": {
+    "model": "OpenCV RTrees",
+    "opencv_version": "4.6.0",
+    "feature_version": 1,
+    "class_names": [
+      "cereal_box",
+      "tea_box",
+      "juice_carton"
+    ],
+    "trees": 36,
+    "max_depth": 11,
+    "training_seed": 517,
+    "dataset_seed": 419,
+    "dataset_manifest_sha256": "a745eaeb270efecb5c1f3716000d078a892c9f84f458c1818bb0c59b1985e702",
+    "samples": 198840,
+    "samples_by_class": {
+      "background": 97200,
+      "cereal_box": 31920,
+      "tea_box": 36540,
+      "juice_carton": 33180
+    },
+    "training_layouts": 108
+  },
+  "training_seconds": 16.570137512000656,
+  "validation": {
+    "layouts": 24,
+    "empty_shelf_layouts": 0,
+    "exact_layouts": 24,
+    "classes_at_iou_0.5": {
+      "cereal_box": {
+        "tp": 20,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "tea_box": {
+        "tp": 16,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "juice_carton": {
+        "tp": 19,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      }
+    },
+    "totals_at_iou_0.5": {
+      "tp": 55,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "mean_matched_box_iou": 0.9946863178045866,
+    "front_center_error_mm_median": 2.334464707200723,
+    "front_center_error_mm_p95": 2.7271072150966393,
+    "front_center_error_mm_max": 2.8026149780102227,
+    "processing_ms_median": 310.32972750108456,
+    "processing_ms_p95": 347.3089092014561
+  },
+  "test": {
+    "layouts": 36,
+    "empty_shelf_layouts": 1,
+    "exact_layouts": 36,
+    "classes_at_iou_0.5": {
+      "cereal_box": {
+        "tp": 23,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "tea_box": {
+        "tp": 21,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "juice_carton": {
+        "tp": 28,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      }
+    },
+    "totals_at_iou_0.5": {
+      "tp": 72,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "mean_matched_box_iou": 0.9942115126196396,
+    "front_center_error_mm_median": 2.211872531166428,
+    "front_center_error_mm_p95": 2.8030988199377833,
+    "front_center_error_mm_max": 2.89338627049233,
+    "processing_ms_median": 306.6692909997073,
+    "processing_ms_p95": 367.0390914994641
+  }
+}

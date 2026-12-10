@@ -103,8 +103,32 @@ def world_xml(scene):
         add_body(world, obj)
     for obj in scene["items"]:
         add_body(world, obj, dynamic=True)
+    if "camera" in scene:
+        add_camera(world, scene["camera"])
     ET.indent(root, space="  ")
     return '<?xml version="1.0"?>\n' + ET.tostring(root, encoding="unicode") + "\n"
+
+
+def add_camera(world, config):
+    sensors = add(world, "plugin", filename="gz-sim-sensors-system", name="gz::sim::systems::Sensors")
+    add(sensors, "render_engine", "ogre2")
+    model = add(world, "model", name="shelf_camera")
+    add(model, "static", "true")
+    add(model, "pose", numbers(config["pose"]))
+    link = add(model, "link", name="camera_link")
+    sensor = add(link, "sensor", name="rgbd", type="rgbd_camera")
+    add(sensor, "always_on", "true")
+    add(sensor, "update_rate", config["rate_hz"])
+    add(sensor, "topic", "/shelf_camera")
+    camera = add(sensor, "camera")
+    add(camera, "horizontal_fov", config["horizontal_fov"])
+    image = add(camera, "image")
+    add(image, "width", config["width"])
+    add(image, "height", config["height"])
+    add(image, "format", "R8G8B8")
+    clip = add(camera, "clip")
+    add(clip, "near", 0.12)
+    add(clip, "far", 3.0)
 
 
 def main():

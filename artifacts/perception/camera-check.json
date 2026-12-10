@@ -1,0 +1,75 @@
+{
+  "pass": true,
+  "face_center_error_limit_mm": 8.0,
+  "camera_info": {
+    "width": 640,
+    "height": 480,
+    "fx": 662.4503556163882,
+    "fy": 662.4503556163879,
+    "cx": 320.0,
+    "cy": 240.0
+  },
+  "optical_frame": "shelf_camera_optical_frame",
+  "world_frame": "world",
+  "frame_interval_sim_s": 0.1,
+  "depth_encoding": "32FC1",
+  "face_checks": [
+    {
+      "id": "cereal_box",
+      "pixel_uv": [
+        399,
+        316
+      ],
+      "depth_m": 1.3546996116638184,
+      "expected_face_center_m": [
+        0.6,
+        -0.21,
+        0.41
+      ],
+      "measured_world_point_m": [
+        0.5998832071024964,
+        -0.20918597770222613,
+        0.41073811025362483
+      ],
+      "position_error_mm": 1.1050247185861763
+    },
+    {
+      "id": "tea_box",
+      "pixel_uv": [
+        229,
+        371
+      ],
+      "depth_m": 1.0979444980621338,
+      "expected_face_center_m": [
+        0.6,
+        0.2,
+        0.39
+      ],
+      "measured_world_point_m": [
+        0.5997346712859455,
+        0.1993150137644515,
+        0.3907313969994233
+      ],
+      "position_error_mm": 1.0366036080190433
+    },
+    {
+      "id": "juice_carton",
+      "pixel_uv": [
+        321,
+        139
+      ],
+      "depth_m": 1.1644854545593262,
+      "expected_face_center_m": [
+        0.6,
+        0.0,
+        0.77
+      ],
+      "measured_world_point_m": [
+        0.5997739126113013,
+        -0.00016690980800904143,
+        0.7697509742798466
+      ],
+      "position_error_mm": 0.37548395523126654
+    }
+  ]
+}

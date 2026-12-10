@@ -1,9 +1,10 @@
 """Compose official UR launches with a generated retail world and collision node."""
 from pathlib import Path
+import math
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, LogInfo, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -18,7 +19,8 @@ def launch_setup(context):
     gazebo_enabled = LaunchConfiguration("gazebo_gui").perform(context)
     generated = Path.home() / ".ros/wipro_cell/retail_cell.sdf"
     generated.parent.mkdir(parents=True, exist_ok=True)
-    generated.write_text(world_xml(load_scene(scene_path)))
+    config = load_scene(scene_path)
+    generated.write_text(world_xml(config))
     ur_share = Path(get_package_share_directory("ur_simulation_gz"))
     moveit_share = Path(get_package_share_directory("ur_moveit_config"))
     simulation = IncludeLaunchDescription(
@@ -42,7 +44,51 @@ def launch_setup(context):
     )
     # Capture display options before the first include changes shared launch
     # arguments. Keep the shared context for UR's deferred OnProcessExit actions.
-    return [simulation, moveit, scene]
+    actions = [simulation, moveit, scene]
+    if "camera" in config:
+        actions.extend(camera_actions(context, share, config))
+    return actions
+
+
+def camera_actions(context, share, config):
+    camera = config["camera"]
+    x, y, z, roll, pitch, yaw = map(str, camera["pose"])
+    link = "shelf_camera_link"
+    optical = "shelf_camera_optical_frame"
+    bridge = Node(
+        package="ros_gz_bridge", executable="parameter_bridge", name="shelf_camera_bridge",
+        parameters=[{"config_file": str(share / "config/camera_bridge.yaml"),
+                     "override_frame_id": optical, "use_sim_time": True}],
+        output="screen",
+    )
+    mount_tf = Node(
+        package="tf2_ros", executable="static_transform_publisher", name="shelf_camera_mount_tf",
+        arguments=["--x", x, "--y", y, "--z", z, "--roll", roll, "--pitch", pitch, "--yaw", yaw,
+                   "--frame-id", config["frame_id"], "--child-frame-id", link],
+    )
+    optical_tf = Node(
+        package="tf2_ros", executable="static_transform_publisher", name="shelf_camera_optical_tf",
+        arguments=["--roll", str(-math.pi / 2), "--yaw", str(-math.pi / 2),
+                   "--frame-id", link, "--child-frame-id", optical],
+    )
+    actions = [bridge, mount_tf, optical_tf]
+    if LaunchConfiguration("start_detector").perform(context).lower() == "true":
+        perception_share = Path(get_package_share_directory("wipro_perception"))
+        override = LaunchConfiguration("detector_model").perform(context)
+        model = Path(override) if override else perception_share / "models/shelf_forest.xml.gz"
+        if model.is_file():
+            actions.append(Node(
+                package="wipro_perception", executable="detect_products", output="screen",
+                parameters=[{
+                    "use_sim_time": True, "world_frame": config["frame_id"], "model_path": str(model),
+                    "workspace_min": camera["workspace_min"], "workspace_max": camera["workspace_max"],
+                    "item_names": [item["id"] for item in config["items"]],
+                    "item_sizes": [value for item in config["items"] for value in item["size"]],
+                }],
+            ))
+        else:
+            actions.append(LogInfo(msg=f"Camera enabled. Train the product detector to create {model}."))
+    return actions
 
 
 def generate_launch_description():
@@ -51,5 +97,7 @@ def generate_launch_description():
         DeclareLaunchArgument("scene_config", default_value=str(share / "config/cell.yaml")),
         DeclareLaunchArgument("gazebo_gui", default_value="true"),
         DeclareLaunchArgument("launch_rviz", default_value="true"),
+        DeclareLaunchArgument("start_detector", default_value="true"),
+        DeclareLaunchArgument("detector_model", default_value=""),
         OpaqueFunction(function=launch_setup),
     ])

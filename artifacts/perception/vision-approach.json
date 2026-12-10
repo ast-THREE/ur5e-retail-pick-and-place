@@ -1,0 +1,96 @@
+{
+  "pass": true,
+  "item": "cereal_box",
+  "source_topic": "/cell/detections",
+  "source_stamp_ns": 14200000000,
+  "product_center_m": [
+    0.6407731556892395,
+    -0.2082805073261261,
+    0.4119381272792816
+  ],
+  "measured_face_center_m": [
+    0.6007731556892395,
+    -0.2082805073261261,
+    0.4119381272792816
+  ],
+  "requested_approach_m": [
+    0.43077315568923946,
+    -0.2082805073261261,
+    0.4119381272792816
+  ],
+  "standoff_m": 0.17,
+  "approach_collision_samples": 128,
+  "approach_motion": {
+    "name": "vision_approach",
+    "planning_error_code": 1,
+    "execution_error_code": 1,
+    "planning_time_s": 0.014037779,
+    "execution_wall_time_s": 6.858,
+    "trajectory_points": 70,
+    "before_rad": {
+      "shoulder_pan_joint": 6.867317174984427e-22,
+      "shoulder_lift_joint": -1.5699999999999963,
+      "elbow_joint": 3.064655859869291e-15,
+      "wrist_1_joint": -1.56999999999999,
+      "wrist_2_joint": -5.073755353097219e-15,
+      "wrist_3_joint": -1.344745270578423e-21
+    },
+    "target_rad": {
+      "shoulder_pan_joint": 2.927863055104157,
+      "shoulder_lift_joint": -1.5306750747962523,
+      "elbow_joint": -1.8047035065602892,
+      "wrist_1_joint": -2.947805433769254,
+      "wrist_2_joint": -1.7845315228787983,
+      "wrist_3_joint": -1.5707898865328176
+    },
+    "measured_rad": {
+      "shoulder_pan_joint": 2.92479029327631,
+      "shoulder_lift_joint": -1.5310827828062914,
+      "elbow_joint": -1.8016661911511984,
+      "wrist_1_joint": -2.945809247990597,
+      "wrist_2_joint": -1.7851334391100233,
+      "wrist_3_joint": -1.5680490865570427
+    },
+    "max_target_error_rad": 0.0030727618278469926
+  },
+  "reached_approach_m": [
+    0.4309385989368716,
+    -0.20972297694052133,
+    0.4134005175989276
+  ],
+  "approach_error_mm": 2.0607463462626727,
+  "return_collision_samples": 128,
+  "return_motion": {
+    "name": "return_to_start",
+    "planning_error_code": 1,
+    "execution_error_code": 1,
+    "planning_time_s": 0.012635432,
+    "execution_wall_time_s": 6.903,
+    "trajectory_points": 70,
+    "before_rad": {
+      "shoulder_pan_joint": 2.924916601525636,
+      "shoulder_lift_joint": -1.5310811021505535,
+      "elbow_joint": -1.8017439968328548,
+      "wrist_1_joint": -2.9458686628682678,
+      "wrist_2_joint": -1.7852105308180433,
+      "wrist_3_joint": -1.5681168033897501
+    },
+    "target_rad": {
+      "shoulder_pan_joint": 5.783115002498921e-22,
+      "shoulder_lift_joint": -1.5699999999999963,
+      "elbow_joint": 3.0646559411844608e-15,
+      "wrist_1_joint": -1.56999999999999,
+      "wrist_2_joint": -5.07375521757195e-15,
+      "wrist_3_joint": -1.2634301076420119e-21
+    },
+    "measured_rad": {
+      "shoulder_pan_joint": -0.0016372141506966178,
+      "shoulder_lift_joint": -1.5698535305008292,
+      "elbow_joint": -0.0009150097041357892,
+      "wrist_1_joint": -1.5676636234533277,
+      "wrist_2_joint": -0.0025582970648029254,
+      "wrist_3_joint": 6.221284959278807e-05
+    },
+    "max_target_error_rad": 0.0025582970647978517
+  }
+}
