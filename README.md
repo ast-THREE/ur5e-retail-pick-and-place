@@ -5,6 +5,10 @@ from a retail shelf and place them in a tray. A trained CPU model locates the
 cartons from a fixed RGB-D camera. MoveIt plans for the official UR5e and its
 suction cup, and Gazebo simulates the grasp, transport, and release.
 
+- [Demo video](artifacts/demo/ur5e-demo.mp4)
+- [Technical report](output/pdf/ur5e-technical-report.pdf)
+- [Order verification](artifacts/orders/README.md)
+
 ## Run a three-product order
 
 Use an x86-64 Linux desktop with Docker Engine, the Compose plugin, X11 or

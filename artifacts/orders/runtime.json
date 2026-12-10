@@ -1,0 +1,9 @@
+{
+  "host_ubuntu": "26.04",
+  "ubuntu": "24.04.4",
+  "ros_distro": "jazzy",
+  "gazebo": "8.15.0",
+  "moveit": "2.12.4",
+  "ur_simulation": "2.6.0",
+  "image_id": "sha256:5744092618a42cff4ef1ca1407caa451a311e0feab5fd2c0f6c48049689b8b05"
+}
