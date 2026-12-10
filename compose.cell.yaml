@@ -1,0 +1,3 @@
+services:
+  simulation:
+    command: [ros2, launch, wipro_cell_bringup, cell.launch.py]

@@ -10,6 +10,9 @@ mkdir -p .runtime/home artifacts/baseline
 touch .runtime/xauthority
 chmod 600 .runtime/xauthority
 compose_args=(-p wipro-ur5e -f compose.yaml)
+if [[ ${WIPRO_SCENE:-retail} == retail ]]; then
+  compose_args+=(-f compose.cell.yaml)
+fi
 if [[ -d /dev/dri && ${WIPRO_SOFTWARE_GL:-0} != 1 ]]; then
   export WIPRO_SOFTWARE_GL=0
   for dri_node in /dev/dri/renderD*; do
@@ -48,7 +51,15 @@ action=${1:-help}
 if (( $# )); then shift; fi
 case "$action" in
   build) compose build "$@" ;;
-  up) prepare_gui; compose up -d --build "$@" ;;
+  up)
+    prepare_gui
+    compose build
+    if [[ ${WIPRO_SCENE:-retail} == retail ]]; then
+      compose run --rm --no-deps simulation bash -c 'cd /workspace/ros2_ws && colcon build --symlink-install --event-handlers console_direct+'
+    fi
+    # Launch files and configuration are bind-mounted; recreating makes edits
+    # effective even when Compose's service definition has not changed.
+    compose up -d --force-recreate "$@" ;;
   stop|down) compose down "$@" ;;
   logs) compose logs --tail 100 "$@" ;;
   status) compose ps "$@" ;;
@@ -60,10 +71,16 @@ case "$action" in
     fi ;;
   exec) inside "$@" ;;
   check) inside python3 /workspace/scripts/check_motion.py --output /workspace/artifacts/baseline/motion-check.json "$@" ;;
+  check-cell) inside ros2 run wipro_cell_bringup check_cell --output /workspace/artifacts/cell/cell-check.json "$@" ;;
   focus)
+    if [[ ${WIPRO_SCENE:-retail} == retail ]]; then
+      camera_pose='pose: {position: {x: -1.0, y: -1.1, z: 1.15}, orientation: {x: -0.068, y: 0.185, z: 0.341, w: 0.919}}'
+    else
+      camera_pose='pose: {position: {x: 1.0, y: -1.0, z: 1.0}, orientation: {x: -0.13806283, y: 0.05718750, z: 0.91350536, w: 0.37838631}}'
+    fi
     inside gz service -s /gui/move_to/pose --reqtype gz.msgs.GUICamera \
       --reptype gz.msgs.Boolean --timeout 5000 \
-      --req 'pose: {position: {x: 1.0, y: -1.0, z: 1.0}, orientation: {x: -0.13806283, y: 0.05718750, z: 0.91350536, w: 0.37838631}}' ;;
+      --req "$camera_pose" ;;
   versions)
     inside cat /opt/wipro-package-versions.tsv > artifacts/baseline/package-versions.tsv
     docker image inspect wipro-ur5e:jazzy --format '{{.Id}}' > artifacts/baseline/image-id.txt
@@ -71,11 +88,12 @@ case "$action" in
     echo "Version records saved in artifacts/baseline/" ;;
   help|--help|-h)
     cat <<'EOF'
-Usage: ./scripts/sim.sh {build|up|status|logs|shell|exec|check|focus|versions|stop}
+Usage: ./scripts/sim.sh {build|up|status|logs|shell|exec|check|check-cell|focus|versions|stop}
   build        Build Ubuntu 24.04 / ROS 2 Jazzy image.
-  up           Start the official UR5e + Gazebo + MoveIt + RViz launch.
+  up           Build the overlay and start the UR5e retail cell with MoveIt.
   logs -f      Follow launch logs (Ctrl+C leaves the simulation running).
   check        Plan and execute an outward motion and return; save evidence.
+  check-cell   Verify shared collision geometry, rejection, and shelf/tray approaches.
   focus        Move the Gazebo viewing camera closer to the robot.
   shell        Open a ROS-configured shell inside the container.
   exec CMD...  Run a command inside the ROS environment.
@@ -83,6 +101,7 @@ Usage: ./scripts/sim.sh {build|up|status|logs|shell|exec|check|focus|versions|st
   stop         Stop this project's container.
 
 Set WIPRO_SOFTWARE_GL=1 before 'up' for portable software rendering.
+Set WIPRO_SCENE=baseline before 'up' to run the original empty world.
 EOF
     ;;
   *) echo "Unknown action: $action" >&2; exit 2 ;;

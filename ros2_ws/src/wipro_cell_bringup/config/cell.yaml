@@ -1,0 +1,48 @@
+# SI units throughout: metres, kilograms, radians. All boxes are axis-aligned.
+# Shared source for BOTH Gazebo bodies and MoveIt collision geometry.
+world_name: retail_cell
+frame_id: world
+static_boxes:
+  - {id: floor, size: [4.0, 4.0, 0.06], position: [0.0, 0.0, -0.04], color: [0.43, 0.47, 0.50, 1.0]}
+  - {id: shelf_back, size: [0.025, 0.82, 1.04], position: [0.90, 0.0, 0.52], color: [0.20, 0.26, 0.31, 1.0]}
+  - {id: shelf_left, size: [0.40, 0.025, 1.04], position: [0.70, 0.41, 0.52], color: [0.26, 0.33, 0.39, 1.0]}
+  - {id: shelf_right, size: [0.40, 0.025, 1.04], position: [0.70, -0.41, 0.52], color: [0.26, 0.33, 0.39, 1.0]}
+  - {id: shelf_lower, size: [0.40, 0.80, 0.025], position: [0.70, 0.0, 0.3075], color: [0.65, 0.70, 0.73, 1.0]}
+  - {id: shelf_upper, size: [0.40, 0.80, 0.025], position: [0.70, 0.0, 0.6675], color: [0.65, 0.70, 0.73, 1.0]}
+  - {id: shelf_roof, size: [0.40, 0.82, 0.025], position: [0.70, 0.0, 1.0275], color: [0.26, 0.33, 0.39, 1.0]}
+  - {id: tray_base, size: [0.38, 0.32, 0.025], position: [0.02, -0.60, 0.2275], color: [0.10, 0.44, 0.50, 1.0]}
+  - {id: tray_front, size: [0.02, 0.32, 0.05], position: [-0.18, -0.60, 0.265], color: [0.10, 0.44, 0.50, 1.0]}
+  - {id: tray_back, size: [0.02, 0.32, 0.05], position: [0.22, -0.60, 0.265], color: [0.10, 0.44, 0.50, 1.0]}
+  - {id: tray_left, size: [0.42, 0.02, 0.05], position: [0.02, -0.43, 0.265], color: [0.10, 0.44, 0.50, 1.0]}
+  - {id: tray_right, size: [0.42, 0.02, 0.05], position: [0.02, -0.77, 0.265], color: [0.10, 0.44, 0.50, 1.0]}
+  - {id: tray_leg_1, size: [0.03, 0.03, 0.23], position: [-0.14, -0.47, 0.105], color: [0.19, 0.24, 0.27, 1.0]}
+  - {id: tray_leg_2, size: [0.03, 0.03, 0.23], position: [0.18, -0.47, 0.105], color: [0.19, 0.24, 0.27, 1.0]}
+  - {id: tray_leg_3, size: [0.03, 0.03, 0.23], position: [-0.14, -0.73, 0.105], color: [0.19, 0.24, 0.27, 1.0]}
+  - {id: tray_leg_4, size: [0.03, 0.03, 0.23], position: [0.18, -0.73, 0.105], color: [0.19, 0.24, 0.27, 1.0]}
+items:
+  - id: cereal_box
+    label: CEREAL
+    size: [0.08, 0.12, 0.18]
+    position: [0.64, -0.21, 0.41]
+    mass: 0.20
+    color: [0.94, 0.56, 0.10, 1.0]
+  - id: tea_box
+    label: TEA
+    size: [0.08, 0.11, 0.14]
+    position: [0.64, 0.20, 0.39]
+    mass: 0.12
+    color: [0.17, 0.66, 0.32, 1.0]
+  - id: juice_carton
+    label: JUICE
+    size: [0.08, 0.10, 0.18]
+    position: [0.64, 0.0, 0.77]
+    mass: 0.25
+    color: [0.18, 0.48, 0.90, 1.0]
+# These are commissioning waypoints for tool0, BEFORE adding the suction cup.
+# They are not perception outputs. Runtime grasp targets will come from vision.
+# Tool +Z faces the shelf (+world X); the tray waypoint points +Z downward.
+approaches:
+  - {id: cereal_approach, position: [0.43, -0.21, 0.41], orientation: [0.0, 0.7071067811865476, 0.0, 0.7071067811865476]}
+  - {id: tea_approach, position: [0.43, 0.20, 0.39], orientation: [0.0, 0.7071067811865476, 0.0, 0.7071067811865476]}
+  - {id: juice_approach, position: [0.43, 0.0, 0.77], orientation: [0.0, 0.7071067811865476, 0.0, 0.7071067811865476]}
+  - {id: tray_approach, position: [0.02, -0.60, 0.48], orientation: [1.0, 0.0, 0.0, 0.0]}

@@ -1,9 +1,10 @@
 # UR5e vision-guided pick-and-place
 
-Wipro robotics assignment. The first implementation milestone is the official
-UR5e Gazebo simulation with MoveIt 2 planning and verified trajectory execution.
-The shelf, camera, learned perception, gripper, and order orchestration follow
-this baseline; the current empty-world demonstration does not implement them.
+Wipro robotics assignment. The current milestone is a UR5e beside a two-level
+retail shelf, three dynamic product boxes, and a placement tray. MoveIt plans
+and executes collision-checked approaches to each product and the tray.
+Camera integration, learned perception, gripper actuation, and `/order`
+orchestration are the next milestones.
 
 ## Environment
 
@@ -12,6 +13,8 @@ this baseline; the current empty-world demonstration does not implement them.
 - Container: Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic, MoveIt 2.
 - Robot: official Universal Robots `ur_simulation_gz`, `ur_description`, and
   `ur_moveit_config` binary packages, with `ur_type:=ur5e`.
+- Cell: our `wipro_cell_bringup` ROS package composes the official launches,
+  generates Gazebo geometry, and initializes MoveIt's collision scene.
 - Graphics: X11 or XWayland. The launcher uses Mesa/DRI when `/dev/dri` exists;
   software rendering is available. An NVIDIA container runtime is not required.
 
@@ -40,35 +43,75 @@ From the repository root:
 ```
 
 Gazebo and RViz should open on your desktop. `Ctrl+C` in the log viewer leaves
-the simulation running. The entrypoint runs the official command:
+the simulation running. `up` builds the ROS overlay and recreates the container
+so edits to launch files take effect. The default command is:
 
 ```bash
-ros2 launch ur_simulation_gz ur_sim_moveit.launch.py \
-  ur_type:=ur5e launch_servo:=false \
-  description_file:=/workspace/config/ur5e.urdf.xacro
+ros2 launch wipro_cell_bringup cell.launch.py
 ```
 
 The launcher copies the current display's X11 authorization into an ignored
 runtime file. It does not require disabling X11 access control with `xhost +`.
 The container uses the host UID/GID to preserve ownership of repository files.
 
-`config/ur5e.urdf.xacro` is a small wrapper around the official robot description.
+The package's `urdf/ur5e.urdf.xacro` is a small wrapper around the official robot description.
 It makes the URDF robot name `ur5e` agree with the official Jazzy MoveIt SRDF.
 The stock launch otherwise names the URDF `ur` and emits a semantic-name mismatch.
 Robot links, inertial data, meshes, joints, and control configuration remain
 provided by the official packages.
 
-## Verify planning and execution
+## Verify the retail cell
 
 Once the launch has initialized:
 
 ```bash
-./scripts/sim.sh check
+./scripts/sim.sh check-cell
 ./scripts/sim.sh focus
+```
+
+The cell check verifies:
+
+1. All 19 MoveIt collision objects match the shared scene configuration.
+2. The three dynamic Gazebo products have settled on their supporting shelves.
+3. A deliberate shelf-intersecting goal is detected and rejected; it is never executed.
+4. IK solves four 6D tool poses: cereal, tea, juice, and tray approaches.
+5. MoveIt plans each route; an independent check tests returned and interpolated
+   joint states for collision at a maximum 0.04-rad joint increment.
+6. The robot executes each route and returns to its starting configuration.
+7. Measured joint feedback and forward kinematics reach the requested pose
+   within 15 mm and 0.05 rad orientation error. Actual results are recorded.
+8. Products remain on their shelves after the robot moves.
+
+The sampled trajectory check is not a continuous collision proof or a real-robot
+safety certificate. These are commissioning goals for a known scene. They are
+not camera-derived grasp targets and do not demonstrate a pick.
+
+Evidence is saved in `artifacts/cell/cell-check.json`.
+
+## Scene configuration
+
+Edit `ros2_ws/src/wipro_cell_bringup/config/cell.yaml` to change dimensions,
+product masses, colors, or poses. The same file supplies both Gazebo SDF and
+MoveIt collision boxes. All measurements use SI units in the `world` frame.
+Products have box inertias calculated from their dimensions and masses.
+
+The launch generates its SDF in `.runtime/home/.ros/wipro_cell/retail_cell.sdf`.
+The collision node applies the scene once through `/apply_planning_scene` and
+publishes latched readiness on `/cell/scene_ready`. It does not continually
+overwrite object positions, which would undo later perception and grasp updates.
+
+`/cell/reapply_scene` is an explicit commissioning-only reset of the MoveIt
+scene. It does not reset Gazebo. Restart the cell to reset both consistently.
+
+## Reproduce the earlier empty-world baseline
+
+```bash
+WIPRO_SCENE=baseline ./scripts/sim.sh up
+./scripts/sim.sh check
 ./scripts/sim.sh versions
 ```
 
-The check uses ROS interfaces rather than clicking RViz:
+The baseline check uses ROS interfaces rather than clicking RViz:
 
 1. Wait for all six measured joint states and active controllers.
 2. Verify the URDF uses `gz_ros2_control/GazeboSimSystem`, rather than fake hardware.
@@ -78,7 +121,7 @@ The check uses ROS interfaces rather than clicking RViz:
    0.03 rad (about 1.7 degrees).
 6. Plan and execute a return to the starting configuration.
 
-This check is intended for the empty baseline world. It bends the elbow and
+This earlier check is intended for the empty baseline world. It bends the elbow and
 rotates the base at 15% velocity/acceleration scaling. Reassess these targets
 when adding the shelf or changing the robot mounting.
 
@@ -133,7 +176,9 @@ The later camera/perception milestone must be verified separately.
 ## Concepts and upstream references
 
 Read `docs/baseline-concepts.md` for the planning/control data flow, joint versus
-Cartesian goals, simulation time, and an interview explanation.
+Cartesian goals, simulation time, and an interview explanation. Read
+`docs/retail-cell-concepts.md` for shared scene geometry, IK, collision checking,
+and the distinction between commissioning and perception.
 
 - [UR Gazebo simulation](https://github.com/UniversalRobots/Universal_Robots_ROS2_GZ_Simulation/tree/jazzy)
 - [UR ROS 2 driver and MoveIt configuration](https://github.com/UniversalRobots/Universal_Robots_ROS2_Driver/tree/jazzy)

@@ -1,0 +1,177 @@
+"""Small ROS service/action client shared by cell commissioning and later tasks."""
+import time
+import math
+import xml.etree.ElementTree as ET
+
+from action_msgs.msg import GoalStatus
+from geometry_msgs.msg import PoseStamped
+from moveit_msgs.action import ExecuteTrajectory
+from moveit_msgs.msg import Constraints, JointConstraint, MoveItErrorCodes, RobotState
+from moveit_msgs.srv import GetMotionPlan, GetPositionFK, GetPositionIK, GetStateValidity
+import rclpy
+from rclpy.action import ActionClient
+from rclpy.node import Node
+from rclpy.parameter import Parameter
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import JointState
+from rcl_interfaces.srv import GetParameters
+
+JOINTS = ["shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint",
+          "wrist_1_joint", "wrist_2_joint", "wrist_3_joint"]
+
+
+class RobotClient(Node):
+    def __init__(self, name="cell_motion_client"):
+        super().__init__(name, parameter_overrides=[Parameter("use_sim_time", value=True)])
+        self.joints = {}
+        self.samples = 0
+        self.joint_subscription = self.create_subscription(
+            JointState, "/joint_states", self.on_joints, qos_profile_sensor_data)
+        self.plan_client = self.create_client(GetMotionPlan, "/plan_kinematic_path")
+        self.ik_client = self.create_client(GetPositionIK, "/compute_ik")
+        self.fk_client = self.create_client(GetPositionFK, "/compute_fk")
+        self.validity_client = self.create_client(GetStateValidity, "/check_state_validity")
+        self.execute_client = ActionClient(self, ExecuteTrajectory, "/execute_trajectory")
+        self.description_client = self.create_client(GetParameters, "/robot_state_publisher/get_parameters")
+        self.joint_limits = None
+
+    def on_joints(self, msg):
+        self.joints.update(zip(msg.name, msg.position))
+        self.samples += 1
+
+    def wait_until(self, predicate, timeout, description):
+        deadline = time.monotonic() + timeout
+        while rclpy.ok() and not predicate():
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"Timed out waiting for {description}")
+            rclpy.spin_once(self, timeout_sec=0.1)
+
+    def result(self, future, timeout, description):
+        self.wait_until(future.done, timeout, description)
+        result = future.result()
+        if result is None:
+            raise RuntimeError(f"No response for {description}")
+        return result
+
+    def service(self, client, request, description, timeout=45):
+        if not client.wait_for_service(timeout_sec=timeout):
+            raise TimeoutError(f"Service unavailable: {client.srv_name}")
+        return self.result(client.call_async(request), timeout, description)
+
+    def measured(self):
+        self.wait_until(lambda: all(j in self.joints for j in JOINTS) and self.samples > 1,
+                        90, "measured joint positions")
+        self.wait_until(lambda: self.get_clock().now().nanoseconds > 0, 30, "simulation clock")
+        return {j: self.joints[j] for j in JOINTS}
+
+    @staticmethod
+    def state(joints):
+        state = RobotState(is_diff=True)
+        state.joint_state.name = JOINTS
+        state.joint_state.position = [float(joints[j]) for j in JOINTS]
+        return state
+
+    def fk(self, joints=None, link="tool0", frame="world"):
+        request = GetPositionFK.Request()
+        request.header.frame_id = frame
+        request.fk_link_names = [link]
+        request.robot_state = self.state(joints or self.measured())
+        response = self.service(self.fk_client, request, "forward kinematics")
+        if response.error_code.val != MoveItErrorCodes.SUCCESS:
+            raise RuntimeError(f"FK failed: {response.error_code.val}")
+        return response.pose_stamped[0].pose
+
+    def ik(self, position, orientation, avoid_collisions=True, seed=None):
+        request = GetPositionIK.Request()
+        ik = request.ik_request
+        ik.group_name, ik.ik_link_name = "ur_manipulator", "tool0"
+        ik.avoid_collisions = avoid_collisions
+        ik.timeout.sec = 2
+        reference = seed or self.measured()
+        ik.robot_state = self.state(reference)
+        pose = PoseStamped()
+        pose.header.frame_id = "world"
+        pose.pose.position.x, pose.pose.position.y, pose.pose.position.z = position
+        pose.pose.orientation.x, pose.pose.orientation.y, pose.pose.orientation.z, pose.pose.orientation.w = orientation
+        ik.pose_stamped = pose
+        response = self.service(self.ik_client, request, "inverse kinematics")
+        if response.error_code.val != MoveItErrorCodes.SUCCESS:
+            raise RuntimeError(f"IK failed ({response.error_code.val}) at {position}, collision_check={avoid_collisions}")
+        values = dict(zip(response.solution.joint_state.name, response.solution.joint_state.position))
+        if self.joint_limits is None:
+            description = self.service(self.description_client,
+                GetParameters.Request(names=["robot_description"]), "joint limits").values[0].string_value
+            root = ET.fromstring(description)
+            self.joint_limits = {}
+            for joint in root.findall("joint"):
+                if joint.attrib["name"] not in JOINTS:
+                    continue
+                limit, safety = joint.find("limit"), joint.find("safety_controller")
+                lower, upper = float(limit.attrib["lower"]), float(limit.attrib["upper"])
+                if safety is not None:
+                    lower = max(lower, float(safety.attrib.get("soft_lower_limit", lower)))
+                    upper = min(upper, float(safety.attrib.get("soft_upper_limit", upper)))
+                self.joint_limits[joint.attrib["name"]] = (lower, upper)
+        # Revolute IK can return a physically equivalent angle nearly 2*pi away
+        # from the seed. Prefer the nearest equivalent WITHIN the URDF limits.
+        target = {}
+        for joint in JOINTS:
+            lower, upper = self.joint_limits[joint]
+            equivalents = [values[joint]+turn*2*math.pi for turn in range(-2, 3)
+                           if lower <= values[joint]+turn*2*math.pi <= upper]
+            if not equivalents:
+                raise RuntimeError(f"IK result outside configured limits: {joint}")
+            target[joint] = min(equivalents, key=lambda q: abs(q-reference[joint]))
+        return target
+
+    def validity(self, joints):
+        return self.service(self.validity_client, GetStateValidity.Request(
+            robot_state=self.state(joints), group_name="ur_manipulator"), "state collision check")
+
+    def plan(self, target, name, allowed_time=10.0):
+        request = GetMotionPlan.Request()
+        motion = request.motion_plan_request
+        motion.group_name, motion.pipeline_id = "ur_manipulator", "ompl"
+        # The released UR config uses OMPL's default geometric::RRTConnect.
+        # It does not define a named RRTConnectkConfigDefault configuration.
+        motion.start_state = self.state(self.measured())
+        motion.allowed_planning_time, motion.num_planning_attempts = allowed_time, 3
+        motion.max_velocity_scaling_factor = 0.15
+        motion.max_acceleration_scaling_factor = 0.15
+        goal = Constraints(name=name)
+        goal.joint_constraints = [JointConstraint(joint_name=j, position=float(target[j]),
+            tolerance_above=0.003, tolerance_below=0.003, weight=1.0) for j in JOINTS]
+        motion.goal_constraints = [goal]
+        self.get_logger().info(f"Planning {name}")
+        return self.service(self.plan_client, request, f"planning {name}").motion_plan_response
+
+    def execute(self, plan, target, name):
+        if plan.error_code.val != MoveItErrorCodes.SUCCESS:
+            raise RuntimeError(f"Plan failed for {name}: {plan.error_code.val}")
+        if not self.execute_client.wait_for_server(timeout_sec=30):
+            raise TimeoutError("Trajectory execution server unavailable")
+        before = self.measured()
+        self.get_logger().info(f"Executing {name}")
+        handle = self.result(self.execute_client.send_goal_async(
+            ExecuteTrajectory.Goal(trajectory=plan.trajectory)), 30, "execution acceptance")
+        if not handle.accepted:
+            raise RuntimeError(f"Execution rejected for {name}")
+        started = time.monotonic()
+        try:
+            result = self.result(handle.get_result_async(), 120, f"execution {name}")
+        except TimeoutError:
+            self.result(handle.cancel_goal_async(), 10, "execution cancellation")
+            raise
+        if result.status != GoalStatus.STATUS_SUCCEEDED or result.result.error_code.val != MoveItErrorCodes.SUCCESS:
+            raise RuntimeError(f"Execution failed for {name}: {result.result.error_code.val}")
+        last_sample = self.samples
+        self.wait_until(lambda: self.samples > last_sample and
+            max(abs(self.joints[j]-target[j]) for j in JOINTS) < 0.03, 15, "joint target convergence")
+        measured = self.measured()
+        return {"name": name, "planning_error_code": plan.error_code.val,
+            "execution_error_code": result.result.error_code.val,
+            "planning_time_s": plan.planning_time,
+            "execution_wall_time_s": round(time.monotonic()-started, 3),
+            "trajectory_points": len(plan.trajectory.joint_trajectory.points),
+            "before_rad": before, "target_rad": target, "measured_rad": measured,
+            "max_target_error_rad": max(abs(measured[j]-target[j]) for j in JOINTS)}
