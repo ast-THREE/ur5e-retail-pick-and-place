@@ -8,6 +8,7 @@ suction cup, and Gazebo simulates the grasp, transport, and release.
 - [Demo video](artifacts/demo/ur5e-demo.mp4)
 - [Technical report](output/pdf/ur5e-technical-report.pdf)
 - [Order verification](artifacts/orders/README.md)
+- [Run the published Docker image](docs/container-review.md)
 
 ## Run a three-product order
 
