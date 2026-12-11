@@ -7,6 +7,8 @@ import numpy as np
 
 @dataclass(frozen=True)
 class Camera:
+    """Pinhole intrinsics in pixels for a rectified image."""
+
     width: int
     height: int
     fx: float
@@ -29,12 +31,13 @@ class Camera:
         return np.array([self.fx * x / z + self.cx, self.fy * y / z + self.cy])
 
     def unproject(self, u, v, z):
+        """Convert image coordinates and axial depth in metres to optical XYZ."""
         return np.stack(((u - self.cx) * z / self.fx, (v - self.cy) * z / self.fy, z), axis=-1)
 
 
 @dataclass(frozen=True)
 class RigidTransform:
-    """Map optical coordinates into the planning frame."""
+    """Rotation and translation from the camera optical frame to world."""
 
     rotation: np.ndarray
     translation: np.ndarray
@@ -44,15 +47,18 @@ class RigidTransform:
         q = transform.rotation
         vector = np.array([q.x, q.y, q.z, q.w], dtype=np.float64)
         x, y, z, w = vector / np.linalg.norm(vector)
-        rotation = np.array([
-            [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-            [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-            [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
-        ])
+        rotation = np.array(
+            [
+                [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+            ]
+        )
         t = transform.translation
         return cls(rotation, np.array([t.x, t.y, t.z]))
 
     def to_world(self, optical_points):
+        # Points are stored as rows, so applying R uses its transpose here.
         return optical_points @ self.rotation.T + self.translation
 
     def to_optical(self, world_points):
@@ -60,17 +66,22 @@ class RigidTransform:
 
 
 class DepthProjector:
+    """Precompute pixel rays for the fixed camera and scale them by each depth image."""
+
     def __init__(self, camera, transform):
         self.camera = camera
         self.transform = transform
-        u, v = np.meshgrid(np.arange(camera.width, dtype=np.float32),
-                           np.arange(camera.height, dtype=np.float32))
+        u, v = np.meshgrid(
+            np.arange(camera.width, dtype=np.float32), np.arange(camera.height, dtype=np.float32)
+        )
         rays = camera.unproject(u, v, np.ones_like(u))
         self.world_rays = (rays @ transform.rotation.T).astype(np.float32)
 
     def world_points(self, depth):
         if depth.shape != self.world_rays.shape[:2]:
             raise ValueError("Depth resolution differs from the calibration")
-        finite = np.isfinite(depth) & (depth > 0)
-        axial = np.where(finite, depth, np.nan)
-        return self.world_rays * axial[..., None] + self.transform.translation.astype(np.float32)
+        valid_depth = np.isfinite(depth) & (depth > 0)
+        axial_depth = np.where(valid_depth, depth, np.nan)
+        return self.world_rays * axial_depth[..., None] + self.transform.translation.astype(
+            np.float32
+        )

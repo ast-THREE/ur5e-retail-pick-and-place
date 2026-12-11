@@ -1,4 +1,5 @@
-"""Regression checks for order failures that are awkward to inject into Gazebo."""
+"""Check order sequencing and faults that are awkward to inject into Gazebo."""
+
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
@@ -8,7 +9,37 @@ from wipro_cell_bringup.motion import RobotClient
 from wipro_cell_bringup.order_node import Order, OrderNode, ProductUnavailable
 
 
-class ExecutionFaults(unittest.TestCase):
+class OrderExecutionTests(unittest.TestCase):
+    def test_multi_item_order_returns_home_after_all_placements(self):
+        order = Order("multi-item", ("cereal_box", "tea_box", "juice_carton"))
+        moves = []
+        probe = SimpleNamespace(
+            phase=Mock(),
+            publish=Mock(),
+            go_home=lambda: moves.append("home"),
+            observe=Mock(return_value={name: pose_at([0.64, 0, 0.4]) for name in order.items}),
+            scene=SimpleNamespace(refresh=Mock()),
+            pick=lambda name, pose: moves.append(f"pick {name}"),
+            place=lambda name, pose: moves.append(f"place {name}"),
+        )
+
+        OrderNode.run(probe, order)
+
+        self.assertEqual(
+            moves,
+            [
+                "home",
+                "pick cereal_box",
+                "place cereal_box",
+                "pick tea_box",
+                "place tea_box",
+                "pick juice_carton",
+                "place juice_carton",
+                "home",
+            ],
+        )
+        self.assertEqual(probe.publish.call_args.args, ("completed", order.order_id))
+
     def test_lookup_error_after_grasp_latches_fault(self):
         order = Order("test-order", ("juice_carton",))
         probe = SimpleNamespace(
@@ -57,3 +88,17 @@ class ExecutionFaults(unittest.TestCase):
         RobotClient.cancel_late_goal(client, future)
 
         handle.cancel_goal_async.assert_called_once_with()
+
+    def test_stream_loss_after_an_empty_frame_is_a_camera_fault(self):
+        def expire(predicate, timeout, description):
+            predicate()
+            raise TimeoutError(description)
+
+        probe = SimpleNamespace(
+            get_clock=Mock(),
+            fresh_frame=Mock(side_effect=[SimpleNamespace(detections=[]), None]),
+            wait_until=expire,
+        )
+
+        with self.assertRaisesRegex(TimeoutError, "No fresh world-frame"):
+            OrderNode.observe(probe, ["juice_carton"])

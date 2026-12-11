@@ -16,10 +16,16 @@ fi
 if [[ -d /dev/dri && ${WIPRO_SOFTWARE_GL:-0} != 1 ]]; then
   export WIPRO_SOFTWARE_GL=0
   for dri_node in /dev/dri/renderD*; do
-    if [[ -c $dri_node ]]; then export WIPRO_RENDER_GID=$(stat -c '%g' "$dri_node"); break; fi
+    if [[ -c $dri_node ]]; then
+      export WIPRO_RENDER_GID=$(stat -c '%g' "$dri_node")
+      break
+    fi
   done
   for dri_node in /dev/dri/card*; do
-    if [[ -c $dri_node ]]; then export WIPRO_VIDEO_GID=$(stat -c '%g' "$dri_node"); break; fi
+    if [[ -c $dri_node ]]; then
+      export WIPRO_VIDEO_GID=$(stat -c '%g' "$dri_node")
+      break
+    fi
   done
   compose_args+=(-f compose.graphics.yaml)
 else
@@ -40,7 +46,7 @@ prepare_gui() {
     echo "Install xauth on the host to share the X11 cookie with the container." >&2
     exit 1
   fi
-  # Copy only this display's authorization; do not use xhost +.
+  # Share this display's authorization cookie with the container.
   local cookie
   cookie=$(xauth nlist "$DISPLAY")
   if [[ -z $cookie ]]; then
@@ -73,8 +79,12 @@ case "$action" in
       inside bash "$@"
     fi ;;
   exec) inside "$@" ;;
-  check) inside python3 /workspace/scripts/check_motion.py --output /workspace/artifacts/baseline/motion-check.json "$@" ;;
-  check-cell) inside ros2 run wipro_cell_bringup check_cell --output /workspace/artifacts/cell/cell-check.json "$@" ;;
+  check)
+    inside python3 /workspace/scripts/check_motion.py \
+      --output /workspace/artifacts/baseline/motion-check.json "$@" ;;
+  check-cell)
+    inside ros2 run wipro_cell_bringup check_cell \
+      --output /workspace/artifacts/cell/cell-check.json "$@" ;;
   check-orders)
     scenario=${1:-nominal}
     if (( $# )); then shift; fi
@@ -107,7 +117,13 @@ case "$action" in
   versions)
     inside cat /opt/wipro-package-versions.tsv > artifacts/baseline/package-versions.tsv
     docker image inspect wipro-ur5e:jazzy --format '{{.Id}}' > artifacts/baseline/image-id.txt
-    inside bash -c 'cat /etc/os-release; printenv ROS_DISTRO RMW_IMPLEMENTATION ROS_DOMAIN_ID; ros2 pkg xml ur_simulation_gz -t version; ros2 pkg xml moveit_ros_move_group -t version; gz sim --versions' > artifacts/baseline/runtime-versions.txt
+    inside bash -c '
+      cat /etc/os-release
+      printenv ROS_DISTRO RMW_IMPLEMENTATION ROS_DOMAIN_ID
+      ros2 pkg xml ur_simulation_gz -t version
+      ros2 pkg xml moveit_ros_move_group -t version
+      gz sim --versions
+    ' > artifacts/baseline/runtime-versions.txt
     echo "Version records saved in artifacts/baseline/" ;;
   help|--help|-h)
     cat <<'EOF'

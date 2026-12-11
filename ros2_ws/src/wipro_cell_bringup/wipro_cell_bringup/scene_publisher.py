@@ -1,4 +1,5 @@
 """Initialize MoveIt's scene once and publish readiness."""
+
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
@@ -50,7 +51,9 @@ class ScenePublisher(Node):
         for obj in self.scene["static_boxes"] + self.scene["items"]:
             scene.world.collision_objects.append(collision_object(obj, self.scene["frame_id"]))
             r, g, b, a = obj["color"]
-            scene.object_colors.append(ObjectColor(id=obj["id"], color=ColorRGBA(r=r, g=g, b=b, a=a)))
+            scene.object_colors.append(
+                ObjectColor(id=obj["id"], color=ColorRGBA(r=r, g=g, b=b, a=a))
+            )
         self.pending = self.client.call_async(ApplyPlanningScene.Request(scene=scene))
         self.pending.add_done_callback(self.applied_callback)
 
@@ -69,15 +72,19 @@ class ScenePublisher(Node):
                 marker.ns, marker.id = "products", index
                 marker.type = Marker.TEXT_VIEW_FACING
                 marker.action = Marker.ADD
-                marker.pose.position.x, marker.pose.position.y, marker.pose.position.z = obj["position"]
-                marker.pose.position.z += obj["size"][2]/2 + 0.035
+                marker.pose.position.x, marker.pose.position.y, marker.pose.position.z = obj[
+                    "position"
+                ]
+                marker.pose.position.z += obj["size"][2] / 2 + 0.035
                 marker.pose.orientation.w = 1.0
                 marker.scale.z = 0.035
                 marker.color = ColorRGBA(r=1.0, g=1.0, b=1.0, a=1.0)
                 marker.text = obj["id"]
                 labels.markers.append(marker)
             self.labels_pub.publish(labels)
-            self.get_logger().info(f"Applied {len(self.scene['static_boxes'])} fixed and {len(self.scene['items'])} item collision objects; cell scene ready")
+            self.get_logger().info(
+                f"Applied {len(self.scene['static_boxes'])} fixed and {len(self.scene['items'])} item collision objects; cell scene ready"
+            )
         except Exception as exc:
             self.get_logger().error(f"Scene application failed: {exc}; retrying")
 

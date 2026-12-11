@@ -1,6 +1,6 @@
 # Review the published container
 
-Public image page: https://hub.docker.com/r/astbruh/ur5e-retail-pick-and-place
+[Public image on Docker Hub](https://hub.docker.com/r/astbruh/ur5e-retail-pick-and-place)
 
 The `linux/amd64` image includes Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic,
 MoveIt, all three project packages, and the trained product detector.

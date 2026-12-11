@@ -9,7 +9,14 @@ import time
 import cv2
 import numpy as np
 
-from .detector import FEATURE_VERSION, ProductDetector, color_features, in_workspace, model_metadata, overlay
+from .detector import (
+    FEATURE_VERSION,
+    ProductDetector,
+    color_features,
+    in_workspace,
+    model_metadata,
+    overlay,
+)
 from .geometry import Camera, DepthProjector, RigidTransform
 
 
@@ -19,15 +26,17 @@ def read_frame(path):
 
 
 def training_samples(manifest, data, projector, seed):
+    """Sample labeled shelf pixels from training layouts and their color variants."""
     rng = np.random.default_rng(seed)
     samples, targets = [], []
-    sizes = (300, *([140] * len(manifest["class_names"])))
+    pixels_per_class = (300, *([140] * len(manifest["class_names"])))
     for entry in manifest["frames"]:
         if entry["split"] != "train":
             continue
         rgb, depth, mask = read_frame(data / entry["file"])
-        workspace = in_workspace(projector.world_points(depth),
-                                 manifest["workspace_min"], manifest["workspace_max"])
+        workspace = in_workspace(
+            projector.world_points(depth), manifest["workspace_min"], manifest["workspace_max"]
+        )
         for variant in range(3):
             if variant:
                 # Exposure and white balance jitter with a spatially constant
@@ -38,16 +47,16 @@ def training_samples(manifest, data, projector, seed):
             else:
                 image = rgb
             features = color_features(image).reshape(-1, 8)
-            for label, count in enumerate(sizes):
+            for label, count in enumerate(pixels_per_class):
                 indices = np.flatnonzero(workspace & (mask == label))
                 if len(indices):
                     chosen = rng.choice(indices, size=min(count, len(indices)), replace=False)
                     samples.append(features[chosen])
                     targets.append(np.full(len(chosen), label, dtype=np.int32))
-    x, y = np.concatenate(samples), np.concatenate(targets)
-    if set(np.unique(y)) != set(range(len(sizes))):
+    features, labels = np.concatenate(samples), np.concatenate(targets)
+    if set(np.unique(labels)) != set(range(len(pixels_per_class))):
         raise ValueError("Training layouts must show every catalog class and background")
-    return x, y
+    return features, labels
 
 
 def mask_bbox(mask):
@@ -56,12 +65,14 @@ def mask_bbox(mask):
 
 
 def box_iou(a, b):
+    """Return intersection over union for two (left, top, right, bottom) boxes."""
     overlap = max(0, min(a[2], b[2]) - max(a[0], b[0])) * max(0, min(a[3], b[3]) - max(a[1], b[1]))
     union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - overlap
     return overlap / union
 
 
 def evaluate(detector, manifest, data, projector, split, preview=None):
+    """Score detection boxes and front-center error on one held-out layout split."""
     names = manifest["class_names"]
     class_counts = {name: {"tp": 0, "fp": 0, "fn": 0} for name in names}
     frames = [entry for entry in manifest["frames"] if entry["split"] == split]
@@ -89,10 +100,18 @@ def evaluate(detector, manifest, data, projector, split, preview=None):
                 class_counts[name]["fp"] += int(pred is not None)
                 layout_ok = False
         exact_layouts += int(layout_ok)
-        if preview is not None and len(predictions) == len(names) and layout_ok and not preview.exists():
+        if (
+            preview is not None
+            and len(predictions) == len(names)
+            and layout_ok
+            and not preview.exists()
+        ):
             cv2.imwrite(str(preview), overlay(rgb, list(predictions.values()), elapsed_ms))
 
-    totals = {metric: sum(counts[metric] for counts in class_counts.values()) for metric in ("tp", "fp", "fn")}
+    totals = {
+        metric: sum(counts[metric] for counts in class_counts.values())
+        for metric in ("tp", "fp", "fn")
+    }
     for counts in [*class_counts.values(), totals]:
         counts["precision"] = counts["tp"] / max(1, counts["tp"] + counts["fp"])
         counts["recall"] = counts["tp"] / max(1, counts["tp"] + counts["fn"])
@@ -125,17 +144,19 @@ def main():
     manifest_path = args.dataset / "manifest.json"
     manifest = json.loads(manifest_path.read_text())
     transform = manifest["optical_to_world"]
-    projector = DepthProjector(Camera(**manifest["camera"]),
-                               RigidTransform(np.array(transform["rotation"]), np.array(transform["translation"])))
-    x, y = training_samples(manifest, args.dataset, projector, args.seed)
-    print(f"Training using {len(y):,} labeled pixels", flush=True)
+    projector = DepthProjector(
+        Camera(**manifest["camera"]),
+        RigidTransform(np.array(transform["rotation"]), np.array(transform["translation"])),
+    )
+    features, labels = training_samples(manifest, args.dataset, projector, args.seed)
+    print(f"Training using {len(labels):,} labeled pixels", flush=True)
     forest = cv2.ml.RTrees_create()
     forest.setMaxDepth(11)
     forest.setMinSampleCount(6)
     forest.setMaxCategories(len(manifest["class_names"]) + 1)
     forest.setTermCriteria((cv2.TERM_CRITERIA_MAX_ITER, 36, 0))
     start = time.perf_counter()
-    if not forest.train(x, cv2.ml.ROW_SAMPLE, y):
+    if not forest.train(features, cv2.ml.ROW_SAMPLE, labels):
         raise RuntimeError("OpenCV failed to train the forest")
     train_seconds = time.perf_counter() - start
     args.model.parent.mkdir(parents=True, exist_ok=True)
@@ -150,14 +171,19 @@ def main():
         "training_seed": args.seed,
         "dataset_seed": manifest["seed"],
         "dataset_manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
-        "samples": int(len(y)),
-        "samples_by_class": {name: int((y == label).sum()) for label, name in
-                             enumerate(["background", *manifest["class_names"]])},
+        "samples": int(len(labels)),
+        "samples_by_class": {
+            name: int((labels == label).sum())
+            for label, name in enumerate(["background", *manifest["class_names"]])
+        },
         "training_layouts": sum(entry["split"] == "train" for entry in manifest["frames"]),
     }
     model_metadata(args.model).write_text(json.dumps(metadata, indent=2) + "\n")
     detector = ProductDetector.load(
-        args.model, manifest["sizes_m"], manifest["workspace_min"], manifest["workspace_max"],
+        args.model,
+        manifest["sizes_m"],
+        manifest["workspace_min"],
+        manifest["workspace_max"],
     )
     args.report.parent.mkdir(parents=True, exist_ok=True)
     preview = args.report.with_name("held-out-detections.png")

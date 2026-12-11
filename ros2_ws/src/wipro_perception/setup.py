@@ -16,11 +16,13 @@ setup(
     maintainer="Assignment author",
     maintainer_email="maintainer@example.com",
     license="Apache-2.0",
-    entry_points={"console_scripts": [
-        "check_camera = wipro_perception.check_camera:main",
-        "collect_dataset = wipro_perception.collect:main",
-        "train_detector = wipro_perception.train:main",
-        "detect_products = wipro_perception.node:main",
-        "check_perception = wipro_perception.check_perception:main",
-    ]},
+    entry_points={
+        "console_scripts": [
+            "check_camera = wipro_perception.check_camera:main",
+            "collect_dataset = wipro_perception.collect:main",
+            "train_detector = wipro_perception.train:main",
+            "detect_products = wipro_perception.node:main",
+            "check_perception = wipro_perception.check_perception:main",
+        ]
+    },
 )

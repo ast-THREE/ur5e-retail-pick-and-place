@@ -15,7 +15,11 @@ add_library(wipro_suction_system SHARED src/suction_system.cpp)
 target_compile_features(wipro_suction_system PRIVATE cxx_std_17)
 target_compile_options(wipro_suction_system PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(wipro_suction_system PRIVATE
-  gz-sim8::gz-sim8 gz-transport13::gz-transport13 gz-msgs10::gz-msgs10 gz-plugin2::register)
+  gz-sim8::gz-sim8
+  gz-transport13::gz-transport13
+  gz-msgs10::gz-msgs10
+  gz-plugin2::register
+)
 install(TARGETS wipro_suction_system LIBRARY DESTINATION lib)
 install(DIRECTORY config urdf DESTINATION share/${PROJECT_NAME})
 ament_environment_hooks(env-hooks/plugin-path.dsv.in)

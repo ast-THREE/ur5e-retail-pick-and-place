@@ -12,7 +12,7 @@ records are tracked in the repository.
 | Test | 72 matched detections in 36 layouts, 0 false positives, 0 misses at IoU ≥ 0.50 |
 | Depth localization on the test set | 2.21 mm median, 2.80 mm 95th percentile front-center error |
 | Live ROS messages | Default, rearranged and missing-product cases passed. 2.80 mm maximum box-center error |
-| Vision-driven MoveIt approach | cereal_box, 17 cm standoff, 2.06 mm measured tool error, with return to start |
+| Vision-driven MoveIt approach | cereal_box, 17 cm `tool0` standoff, 2.06 mm measured tool error, with return to start |
 | Cell regression | 21 collision objects checked. All 5 motions passed. MoveIt rejected a blocked shelf goal. |
 
 The held-out test covers the same simulated camera and catalog with unseen

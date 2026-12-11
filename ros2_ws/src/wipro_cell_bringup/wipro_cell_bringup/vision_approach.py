@@ -47,20 +47,24 @@ def execute_approach(node, item, report):
     origin = shape.pose.position
     collision_center = [origin.x + primitive.x, origin.y + primitive.y, origin.z + primitive.z]
     if math.dist(collision_center, center_xyz) > 0.025:
-        raise RuntimeError(f"The planning scene for {item} is stale. Restart the cell before this check.")
+        raise RuntimeError(
+            f"The planning scene for {item} is stale. Restart the cell before this check."
+        )
 
     front = [center.x - detection.bbox.size.x / 2, center.y, center.z]
     standoff_m = 0.17
     approach = [front[0] - standoff_m, front[1], front[2]]
     orientation = [0.0, math.sqrt(0.5), 0.0, math.sqrt(0.5)]
-    report.update({
-        "source_topic": DETECTIONS_TOPIC,
-        "source_stamp_ns": Time.from_msg(detection.header.stamp).nanoseconds,
-        "product_center_m": center_xyz,
-        "measured_face_center_m": front,
-        "requested_approach_m": approach,
-        "standoff_m": standoff_m,
-    })
+    report.update(
+        {
+            "source_topic": DETECTIONS_TOPIC,
+            "source_stamp_ns": Time.from_msg(detection.header.stamp).nanoseconds,
+            "product_center_m": center_xyz,
+            "measured_face_center_m": front,
+            "requested_approach_m": approach,
+            "standoff_m": standoff_m,
+        }
+    )
     joints = node.ik(approach, orientation)
     plan = node.plan(joints, "vision_approach")
     report["approach_collision_samples"] = validate_trajectory(node, plan.trajectory)

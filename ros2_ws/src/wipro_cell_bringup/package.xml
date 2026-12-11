@@ -2,7 +2,7 @@
 <package format="3">
   <name>wipro_cell_bringup</name>
   <version>0.1.0</version>
-  <description>UR5e retail-cell world, shared geometry, and planning-scene integration.</description>
+  <description>UR5e retail cell, order execution, and MoveIt scene updates.</description>
   <maintainer email="maintainer@example.com">Assignment author</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_python</buildtool_depend>
@@ -28,5 +28,7 @@
   <exec_depend>shape_msgs</exec_depend>
   <exec_depend>visualization_msgs</exec_depend>
   <exec_depend>vision_msgs</exec_depend>
-  <export><build_type>ament_python</build_type></export>
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
 </package>

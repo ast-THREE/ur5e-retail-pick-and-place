@@ -4,7 +4,7 @@ Checked at 2026-12-10T14:42:37.597449+00:00.
 
 - Scene: official UR5e + custom two-level shelf, three dynamic products, and placement tray.
 - Shared definition: `ros2_ws/src/wipro_cell_bringup/config/cell.yaml`.
-- All 19 MoveIt collision objects matched configured sizes and positions.
+- All 19 MoveIt collision objects matched the configuration at this stage, before the camera stand and housing were added. The later [regression](../perception/cell-regression.json) checks 21 objects.
 - Products settled within 0.001 mm of nominal shelf support positions and remained there after the arm sequence.
 - Deliberately invalid goal produced shelf contacts; planning rejected it. It was never executed.
 - All 5 motions executed successfully, including return to start.
@@ -20,4 +20,6 @@ Checked at 2026-12-10T14:42:37.597449+00:00.
 `cell-check.json` contains full targets, measured joints, FK pose errors, negative-test contacts, and timing.
 `gazebo.png` and `rviz.png` show the two environment representations. `approaches.mp4` records the commissioning sequence.
 
-The check uses known scene poses to commission reachability. It does not demonstrate learned perception, grasp contact, item transport, or `/order` fulfillment. The sampled collision check is not a continuous collision proof.
+This run uses known tool targets to commission shelf reachability and checks
+collisions at sampled joint states. See the [order results](../orders/README.md)
+for camera-guided grasping, transport, and release.

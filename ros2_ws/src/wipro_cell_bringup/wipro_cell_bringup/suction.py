@@ -11,6 +11,8 @@ SUCTION_STATE = "/cell/suction/state"
 
 
 class Suction:
+    """Send token-matched requests to the Gazebo suction plugin."""
+
     def __init__(self, node):
         self.node = node
         self.publisher = node.create_publisher(String, SUCTION_COMMAND, 10)
@@ -28,17 +30,18 @@ class Suction:
         self.reply = (status == "ok", detail)
 
     def request(self, operation, item="-", timeout=5.0):
+        """Resend the same token until the plugin replies or the timeout expires."""
         self.pending = uuid4().hex
         self.reply = None
         message = String(data=f"{self.pending} {operation} {item}")
         deadline = time.monotonic() + timeout
-        resend = 0.0
+        next_send_at = 0.0
         try:
             while self.reply is None and rclpy.ok() and time.monotonic() < deadline:
                 now = time.monotonic()
-                if now >= resend:
+                if now >= next_send_at:
                     self.publisher.publish(message)
-                    resend = now + 0.4
+                    next_send_at = now + 0.4
                 rclpy.spin_once(self.node, timeout_sec=0.05)
             if self.reply is None:
                 raise TimeoutError(f"No suction acknowledgment for {operation} {item}")

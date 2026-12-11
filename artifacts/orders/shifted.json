@@ -1,5 +1,5 @@
 {
-  "checked_at_utc": "2026-12-10T18:10:14.651093+00:00",
+  "checked_at_utc": "2026-12-11T16:39:22.301222+00:00",
   "scenario": "shifted",
   "success": true,
   "ordered_items": [
@@ -11,44 +11,44 @@
     {
       "event": "ready",
       "order_id": null,
-      "sim_time_s": 1.353,
+      "sim_time_s": 1.685,
       "products": [
         "cereal_box",
         "tea_box",
         "juice_carton"
       ],
-      "received_unix_s": 1796926221.4323406
+      "received_unix_s": 1797007171.993333
     },
     {
       "event": "accepted",
       "order_id": "shifted-stock",
-      "sim_time_s": 4.74,
+      "sim_time_s": 5.503,
       "items": [
         "tea_box",
         "juice_carton",
         "cereal_box"
       ],
-      "received_unix_s": 1796926223.9120648
+      "received_unix_s": 1797007172.6758273
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 4.74,
+      "sim_time_s": 5.503,
       "phase": "observe",
       "item": null,
-      "received_unix_s": 1796926223.9126282
+      "received_unix_s": 1797007172.6771917
     },
     {
       "event": "rejected",
       "order_id": "busy-order",
-      "sim_time_s": 4.742,
+      "sim_time_s": 5.506,
       "reason": "cell is processing an order",
-      "received_unix_s": 1796926223.9135785
+      "received_unix_s": 1797007172.6796217
     },
     {
       "event": "detected",
       "order_id": "shifted-stock",
-      "sim_time_s": 5.733,
+      "sim_time_s": 6.594,
       "item": "tea_box",
       "center_m": [
         0.6746462965011597,
@@ -56,12 +56,12 @@
         0.39179046690464014
       ],
       "source": "/cell/detections",
-      "received_unix_s": 1796926224.9066298
+      "received_unix_s": 1797007173.7703588
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 5.733,
+      "sim_time_s": 6.594,
       "phase": "pregrasp",
       "item": "tea_box",
       "tool_goal_m": [
@@ -69,12 +69,12 @@
         0.16177560806274413,
         0.39179046690464014
       ],
-      "received_unix_s": 1796926224.9076633
+      "received_unix_s": 1797007173.7712824
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 15.85,
+      "sim_time_s": 12.045,
       "phase": "approach",
       "item": "tea_box",
       "tool_goal_m": [
@@ -82,121 +82,113 @@
         0.16177560806274413,
         0.39179046690464014
       ],
-      "received_unix_s": 1796926235.0896347
+      "received_unix_s": 1797007179.2629447
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 16.965,
+      "sim_time_s": 13.161,
       "phase": "suction_on",
       "item": "tea_box",
-      "received_unix_s": 1796926236.204585
+      "received_unix_s": 1797007180.3762481
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 16.971,
+      "sim_time_s": 13.166,
       "phase": "lift",
       "item": "tea_box",
       "tool_goal_m": [
-        0.5326134477910908,
-        0.16177583287936767,
-        0.42379081474939506
+        0.5326088179509302,
+        0.16177532439827214,
+        0.423790754649912
       ],
-      "received_unix_s": 1796926236.2093794
+      "received_unix_s": 1797007180.3819017
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 17.63,
+      "sim_time_s": 13.832,
       "phase": "retreat",
       "item": "tea_box",
       "tool_goal_m": [
-        0.27296715128993104,
-        0.16177583287936767,
-        0.42379081474939506
+        0.27296252144977046,
+        0.16177532439827214,
+        0.423790754649912
       ],
-      "received_unix_s": 1796926236.8713875
+      "received_unix_s": 1797007181.0507102
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 19.541,
+      "sim_time_s": 15.743,
       "phase": "transfer",
       "item": "tea_box",
       "tool_goal_m": [
-        -0.04203284871006896,
-        -0.6799997751833765,
-        0.468000347844755
+        -0.04203747855022952,
+        -0.6800002836644721,
+        0.46800028774527197
       ],
-      "received_unix_s": 1796926238.7898185
+      "received_unix_s": 1797007182.9730563
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 29.373,
+      "sim_time_s": 25.273,
       "phase": "lower",
       "item": "tea_box",
       "tool_goal_m": [
-        -0.04203284871006896,
-        -0.6799997751833765,
-        0.328000347844755
+        -0.04203747855022952,
+        -0.6800002836644721,
+        0.32800028774527196
       ],
-      "received_unix_s": 1796926248.7077775
+      "received_unix_s": 1797007192.5360913
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 30.933,
+      "sim_time_s": 26.834,
       "phase": "suction_off",
       "item": "tea_box",
-      "received_unix_s": 1796926250.2728362
+      "received_unix_s": 1797007194.0989525
     },
     {
       "event": "placed",
       "order_id": "shifted-stock",
-      "sim_time_s": 30.938,
+      "sim_time_s": 26.838,
       "item": "tea_box",
       "expected_center_m": [
         0.1,
         -0.68,
         0.31000000000000005
       ],
-      "received_unix_s": 1796926250.2783678
+      "received_unix_s": 1797007194.1024883
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 30.938,
+      "sim_time_s": 26.838,
       "phase": "clear_tray",
       "item": "tea_box",
       "tool_goal_m": [
-        -0.04203284871006896,
-        -0.6799997751833765,
-        0.468000347844755
+        -0.04203747855022952,
+        -0.6800002836644721,
+        0.46800028774527197
       ],
-      "received_unix_s": 1796926250.2794952
+      "received_unix_s": 1797007194.1030838
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 32.497,
-      "phase": "return",
-      "item": "tea_box",
-      "received_unix_s": 1796926251.8452728
-    },
-    {
-      "event": "phase",
-      "order_id": "shifted-stock",
-      "sim_time_s": 42.742,
+      "sim_time_s": 28.401,
       "phase": "observe",
       "item": "juice_carton",
-      "received_unix_s": 1796926262.1375875
+      "received_unix_s": 1797007195.667643
     },
     {
       "event": "detected",
       "order_id": "shifted-stock",
-      "sim_time_s": 43.744,
+      "sim_time_s": 29.001,
       "item": "juice_carton",
       "center_m": [
         0.6406656885147095,
@@ -204,12 +196,12 @@
         0.7710331869125366
       ],
       "source": "/cell/detections",
-      "received_unix_s": 1796926263.1390257
+      "received_unix_s": 1797007196.2713614
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 43.744,
+      "sim_time_s": 29.001,
       "phase": "pregrasp",
       "item": "juice_carton",
       "tool_goal_m": [
@@ -217,12 +209,12 @@
         0.0013098293542861926,
         0.7710331869125366
       ],
-      "received_unix_s": 1796926263.1396334
+      "received_unix_s": 1797007196.2719898
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 48.925,
+      "sim_time_s": 33.555,
       "phase": "approach",
       "item": "juice_carton",
       "tool_goal_m": [
@@ -230,121 +222,113 @@
         0.0013098293542861926,
         0.7710331869125366
       ],
-      "received_unix_s": 1796926268.334876
+      "received_unix_s": 1797007200.8343558
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 50.337,
+      "sim_time_s": 34.967,
       "phase": "suction_on",
       "item": "juice_carton",
-      "received_unix_s": 1796926269.747172
+      "received_unix_s": 1797007202.249925
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 50.343,
+      "sim_time_s": 34.973,
       "phase": "lift",
       "item": "juice_carton",
       "tool_goal_m": [
-        0.41865302372468916,
-        0.0013099057231252837,
-        0.8030331508581332
+        0.4186535504030894,
+        0.00130985803863401,
+        0.8030329960335036
       ],
-      "received_unix_s": 1796926269.7525427
+      "received_unix_s": 1797007202.2562501
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 51.239,
+      "sim_time_s": 35.885,
       "phase": "retreat",
       "item": "juice_carton",
       "tool_goal_m": [
-        0.2729873352099796,
-        0.0013099057231252837,
-        0.8030331508581332
+        0.2729878618883798,
+        0.00130985803863401,
+        0.8030329960335036
       ],
-      "received_unix_s": 1796926270.6678216
+      "received_unix_s": 1797007203.1681697
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 53.001,
+      "sim_time_s": 37.653,
       "phase": "transfer",
       "item": "juice_carton",
       "tool_goal_m": [
-        -0.042012664790020415,
-        -0.5199999236311609,
-        0.4879999639455966
+        -0.04201213811162016,
+        -0.5199999713156522,
+        0.487999809120967
       ],
-      "received_unix_s": 1796926272.435928
+      "received_unix_s": 1797007204.9368901
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 67.352,
+      "sim_time_s": 51.311,
       "phase": "lower",
       "item": "juice_carton",
       "tool_goal_m": [
-        -0.042012664790020415,
-        -0.5199999236311609,
-        0.34799996394559657
+        -0.04201213811162016,
+        -0.5199999713156522,
+        0.347999809120967
       ],
-      "received_unix_s": 1796926286.9069057
+      "received_unix_s": 1797007218.7742221
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 68.719,
+      "sim_time_s": 52.665,
       "phase": "suction_off",
       "item": "juice_carton",
-      "received_unix_s": 1796926288.2767606
+      "received_unix_s": 1797007220.141314
     },
     {
       "event": "placed",
       "order_id": "shifted-stock",
-      "sim_time_s": 68.722,
+      "sim_time_s": 52.668,
       "item": "juice_carton",
       "expected_center_m": [
         0.1,
         -0.52,
         0.33
       ],
-      "received_unix_s": 1796926288.2798767
+      "received_unix_s": 1797007220.1445558
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 68.722,
+      "sim_time_s": 52.668,
       "phase": "clear_tray",
       "item": "juice_carton",
       "tool_goal_m": [
-        -0.042012664790020415,
-        -0.5199999236311609,
-        0.4879999639455966
+        -0.04201213811162016,
+        -0.5199999713156522,
+        0.487999809120967
       ],
-      "received_unix_s": 1796926288.2804973
+      "received_unix_s": 1797007220.1454773
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 70.081,
-      "phase": "return",
-      "item": "juice_carton",
-      "received_unix_s": 1796926289.643734
-    },
-    {
-      "event": "phase",
-      "order_id": "shifted-stock",
-      "sim_time_s": 75.946,
+      "sim_time_s": 54.022,
       "phase": "observe",
       "item": "cereal_box",
-      "received_unix_s": 1796926295.5438938
+      "received_unix_s": 1797007221.5154917
     },
     {
       "event": "detected",
       "order_id": "shifted-stock",
-      "sim_time_s": 77.005,
+      "sim_time_s": 54.884,
       "item": "cereal_box",
       "center_m": [
         0.6407731556892395,
@@ -352,12 +336,12 @@
         0.4119381272792816
       ],
       "source": "/cell/detections",
-      "received_unix_s": 1796926296.6053097
+      "received_unix_s": 1797007222.3809235
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 77.005,
+      "sim_time_s": 54.884,
       "phase": "pregrasp",
       "item": "cereal_box",
       "tool_goal_m": [
@@ -365,12 +349,12 @@
         -0.2082805073261261,
         0.4119381272792816
       ],
-      "received_unix_s": 1796926296.6060858
+      "received_unix_s": 1797007222.3814807
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 90.079,
+      "sim_time_s": 57.777,
       "phase": "approach",
       "item": "cereal_box",
       "tool_goal_m": [
@@ -378,126 +362,126 @@
         -0.2082805073261261,
         0.4119381272792816
       ],
-      "received_unix_s": 1796926309.7184398
+      "received_unix_s": 1797007225.2833319
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 91.183,
+      "sim_time_s": 58.889,
       "phase": "suction_on",
       "item": "cereal_box",
-      "received_unix_s": 1796926310.8311417
+      "received_unix_s": 1797007226.3995845
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 91.188,
+      "sim_time_s": 58.893,
       "phase": "lift",
       "item": "cereal_box",
       "tool_goal_m": [
-        0.4987576316122453,
-        -0.20828066061338446,
-        0.44393844668005134
+        0.49875416457870336,
+        -0.2082808474494511,
+        0.44393816650846396
       ],
-      "received_unix_s": 1796926310.835301
+      "received_unix_s": 1797007226.4035742
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 91.844,
+      "sim_time_s": 59.552,
       "phase": "retreat",
       "item": "cereal_box",
       "tool_goal_m": [
-        0.27298447592300573,
-        -0.20828066061338446,
-        0.44393844668005134
+        0.2729810088894638,
+        -0.2082808474494511,
+        0.44393816650846396
       ],
-      "received_unix_s": 1796926311.4943745
+      "received_unix_s": 1797007227.0680962
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 93.807,
+      "sim_time_s": 61.516,
       "phase": "transfer",
       "item": "cereal_box",
       "tool_goal_m": [
-        -0.22701552407699427,
-        -0.6000001532872583,
-        0.4880003194007698
+        -0.22701899111053614,
+        -0.6000003401233249,
+        0.4880000392291824
       ],
-      "received_unix_s": 1796926313.4630344
+      "received_unix_s": 1797007229.0393329
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 98.687,
+      "sim_time_s": 72.191,
       "phase": "lower",
       "item": "cereal_box",
       "tool_goal_m": [
-        -0.22701552407699427,
-        -0.6000001532872583,
-        0.3480003194007698
+        -0.22701899111053614,
+        -0.6000003401233249,
+        0.3480000392291824
       ],
-      "received_unix_s": 1796926318.3616107
+      "received_unix_s": 1797007239.7395084
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 100.296,
+      "sim_time_s": 73.799,
       "phase": "suction_off",
       "item": "cereal_box",
-      "received_unix_s": 1796926319.975137
+      "received_unix_s": 1797007241.355118
     },
     {
       "event": "placed",
       "order_id": "shifted-stock",
-      "sim_time_s": 100.301,
+      "sim_time_s": 73.806,
       "item": "cereal_box",
       "expected_center_m": [
         -0.085,
         -0.6,
         0.33
       ],
-      "received_unix_s": 1796926319.980585
+      "received_unix_s": 1797007241.3619206
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 100.301,
+      "sim_time_s": 73.806,
       "phase": "clear_tray",
       "item": "cereal_box",
       "tool_goal_m": [
-        -0.22701552407699427,
-        -0.6000001532872583,
-        0.4880003194007698
+        -0.22701899111053614,
+        -0.6000003401233249,
+        0.4880000392291824
       ],
-      "received_unix_s": 1796926319.9810705
+      "received_unix_s": 1797007241.36266
     },
     {
       "event": "phase",
       "order_id": "shifted-stock",
-      "sim_time_s": 101.916,
+      "sim_time_s": 75.427,
       "phase": "return",
       "item": "cereal_box",
-      "received_unix_s": 1796926321.599175
+      "received_unix_s": 1797007242.9833968
     },
     {
       "event": "completed",
       "order_id": "shifted-stock",
-      "sim_time_s": 108.192,
+      "sim_time_s": 83.41,
       "placed": [
         "tea_box",
         "juice_carton",
         "cereal_box"
       ],
-      "received_unix_s": 1796926327.8909564
+      "received_unix_s": 1797007250.9800687
     },
     {
       "event": "rejected",
       "order_id": "shifted-stock",
-      "sim_time_s": 108.195,
+      "sim_time_s": 83.413,
       "reason": "order_id already accepted",
-      "received_unix_s": 1796926327.8937926
+      "received_unix_s": 1797007250.9825933
     }
   ],
   "before": {
@@ -518,12 +502,12 @@
       "position_m": [
         0.674,
         0.16,
-        0.38999888464322996
+        0.3899988846432293
       ],
       "quaternion_xyzw": [
-        -6.467987482870517e-20,
-        2.8219893801067166e-19,
-        8.972242936112948e-20,
+        5.2894255296132847e-20,
+        -8.274451060817402e-21,
+        2.462397615232666e-19,
         1
       ]
     },
@@ -543,7 +527,7 @@
   },
   "motion_checks": {
     "tea_box": {
-      "measured_lift_mm": 31.96804559453237,
+      "measured_lift_mm": 31.98228831889266,
       "moveit_attachment": "wipro_suction_cup",
       "moveit_attached_dimensions_m": [
         0.10400000000000001,
@@ -552,10 +536,10 @@
       ],
       "world_body_absent_during_carry": true,
       "support_collision_policy_restored": true,
-      "vision_center_error_mm": 2.603891349364025
+      "vision_center_error_mm": 2.6038913493644835
     },
     "juice_carton": {
-      "measured_lift_mm": 31.993222517803012,
+      "measured_lift_mm": 32.00788219037576,
       "moveit_attachment": "wipro_suction_cup",
       "moveit_attached_dimensions_m": [
         0.10400000000000001,
@@ -567,7 +551,7 @@
       "vision_center_error_mm": 1.7967083220501183
     },
     "cereal_box": {
-      "measured_lift_mm": 31.953434595361653,
+      "measured_lift_mm": 31.95985036661164,
       "moveit_attachment": "wipro_suction_cup",
       "moveit_attached_dimensions_m": [
         0.10400000000000001,
@@ -587,8 +571,8 @@
         "juice_carton",
         "cereal_box"
       ],
-      "accepted_sim_s": 4.74,
-      "completed_sim_s": 108.192
+      "accepted_sim_s": 5.503,
+      "completed_sim_s": 83.41
     }
   ],
   "placed": {
@@ -599,12 +583,12 @@
         0.31000000000000005
       ],
       "measured_center_m": [
-        0.09934843857435449,
-        -0.6817751650807437,
-        0.30999922298592514
+        0.09934999562201507,
+        -0.6817755210859828,
+        0.30999922417232423
       ],
-      "position_error_mm": 1.890963764600349,
-      "rotation_error_deg": 6.38443506998946e-06,
+      "position_error_mm": 1.8907621267831722,
+      "rotation_error_deg": 4.674450356831197e-05,
       "drift_between_samples_mm": 0.0
     },
     "juice_carton": {
@@ -614,12 +598,12 @@
         0.33
       ],
       "measured_center_m": [
-        0.0993326128110723,
-        -0.5213092085933028,
-        0.32999914874166403
+        0.09933409175690966,
+        -0.5213083491439995,
+        0.32999916692981957
       ],
-      "position_error_mm": 1.4695011144478063,
-      "rotation_error_deg": 9.14459810236995e-06,
+      "position_error_mm": 1.468064019321273,
+      "rotation_error_deg": 0.00018212680084209642,
       "drift_between_samples_mm": 0.0
     },
     "cereal_box": {
@@ -629,15 +613,15 @@
         0.33
       ],
       "measured_center_m": [
-        -0.08577550349237205,
-        -0.6017194766756546,
-        0.32999922480553123
+        -0.08577532670151582,
+        -0.6017194861059983,
+        0.32999989877526026
       ],
-      "position_error_mm": 1.886267824495778,
-      "rotation_error_deg": 3.665927344071772e-05,
+      "position_error_mm": 1.8862035873816139,
+      "rotation_error_deg": 6.912677054071923e-05,
       "drift_between_samples_mm": 0.0
     }
   },
-  "duration_sim_s": 103.452,
-  "duration_wall_s": 103.97889161109924
+  "duration_sim_s": 77.907,
+  "duration_wall_s": 78.3042414188385
 }

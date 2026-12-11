@@ -18,6 +18,7 @@ from std_msgs.msg import Bool, String
 from vision_msgs.msg import Detection3DArray
 import yaml
 
+from wipro_perception.detector import MIN_VOTE
 from wipro_perception.node import DETECTIONS_TOPIC
 from .grasp_scene import GraspScene, allow_contact, pose_at, quat, relative_pose, xyz
 from .motion import JOINTS, RobotClient
@@ -43,35 +44,53 @@ class ProductUnavailable(Exception):
 
 
 def load_task(config):
+    """Check the task settings before accepting any orders."""
     task = config["task"]
     for fixture in ("shelf_lower", "shelf_upper", "tray_base"):
         if not any(body["id"] == fixture for body in config["static_boxes"]):
             raise ValueError(f"Order task requires fixture {fixture}")
     for key in ("observe_joints_rad", "shelf_ik_seed_rad", "tray_ik_seed_rad"):
         values = task.get(key)
-        if not isinstance(values, list) or len(values) != len(JOINTS) or not all(
-                isinstance(value, (int, float)) and math.isfinite(value) for value in values):
+        if (
+            not isinstance(values, list)
+            or len(values) != len(JOINTS)
+            or not all(isinstance(value, (int, float)) and math.isfinite(value) for value in values)
+        ):
             raise ValueError(f"Expected six finite joint angles in task.{key}")
     slots = task.get("tray_slots_xy_m")
-    if not isinstance(slots, list) or not slots or any(
-            not isinstance(slot, list) or len(slot) != 2 or not all(
-                isinstance(value, (int, float)) and math.isfinite(value) for value in slot)
-            for slot in slots):
+    if not isinstance(slots, list) or not slots:
         raise ValueError("Expected finite XY pairs in task.tray_slots_xy_m")
-    for key in ("pregrasp_gap_m", "seal_gap_m", "lift_m", "upper_shelf_lift_backoff_m",
-                "carried_collision_margin_m", "shelf_clearance_m", "preplace_height_m", "release_height_m",
-                "joint_motion_scaling", "return_motion_scaling"):
+    for slot in slots:
+        if not isinstance(slot, list) or len(slot) != 2:
+            raise ValueError("Expected finite XY pairs in task.tray_slots_xy_m")
+        if not all(isinstance(value, (int, float)) and math.isfinite(value) for value in slot):
+            raise ValueError("Expected finite XY pairs in task.tray_slots_xy_m")
+    for key in (
+        "pregrasp_gap_m",
+        "seal_gap_m",
+        "lift_m",
+        "upper_shelf_lift_backoff_m",
+        "carried_collision_margin_m",
+        "shelf_clearance_m",
+        "preplace_height_m",
+        "release_height_m",
+        "joint_motion_scaling",
+        "return_motion_scaling",
+    ):
         value = task.get(key)
         if not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
             raise ValueError(f"Expected a finite positive value in task.{key}")
         if key.endswith("_scaling") and value > 1.0:
             raise ValueError(f"Expected task.{key} no greater than 1.0")
     if task["carried_collision_margin_m"] >= min(task["lift_m"], task["release_height_m"]):
-        raise ValueError("The carried collision margin must fit within the lift and release clearances")
+        raise ValueError(
+            "The carried collision margin must fit within the lift and release clearances"
+        )
     return task
 
 
 def parse_order(payload):
+    """Validate the JSON fields. Product availability is checked by the node."""
     if not isinstance(payload, dict):
         raise ValueError("expected a JSON object")
     order_id = payload.get("order_id", uuid4().hex[:12])
@@ -86,6 +105,12 @@ def parse_order(payload):
 
 
 class OrderNode(RobotClient):
+    """Run one order at a time and publish progress on /order_status.
+
+    Callbacks collect input. serve() starts the sequence after the order callback
+    returns, so the service/action waits can continue processing ROS messages.
+    """
+
     def __init__(self):
         super().__init__("retail_order_executor")
         share = Path(get_package_share_directory("wipro_cell_bringup"))
@@ -101,6 +126,7 @@ class OrderNode(RobotClient):
         self.slots = self.task["tray_slots_xy_m"]
         self.placed = {}
         self.accepted_ids = set()
+        # The callback sets pending; the main loop moves it to active.
         self.pending = None
         self.active = None
         self.latest = None
@@ -125,7 +151,11 @@ class OrderNode(RobotClient):
         self.scene_ready = message.data
 
     def publish(self, event, order_id=None, **detail):
-        status = {"event": event, "order_id": order_id, "sim_time_s": self.get_clock().now().nanoseconds / 1e9}
+        status = {
+            "event": event,
+            "order_id": order_id,
+            "sim_time_s": self.get_clock().now().nanoseconds / 1e9,
+        }
         status.update(detail)
         self.status_pub.publish(String(data=json.dumps(status, separators=(",", ":"))))
         self.get_logger().info(json.dumps(status))
@@ -176,41 +206,45 @@ class OrderNode(RobotClient):
         return frame
 
     def observe(self, wanted, timeout=5.0):
-        """Require a fresh observation after this call, at the viewing posture."""
+        """Wait for requested stock in a new, recent world-frame camera message."""
         after = self.get_clock().now().nanoseconds
         poses = {}
-        saw_frame = False
 
         def has_products():
-            nonlocal saw_frame
             frame = self.fresh_frame(after)
             if frame is None:
                 return False
-            saw_frame = True
             poses.clear()
             for detection in frame.detections:
                 name = detection.id
-                if (name in self.scene.items and name not in self.placed and detection.results and
-                        detection.results[0].hypothesis.score >= 0.65):
-                    p = xyz(detection.bbox.center)
-                    if all(math.isfinite(value) for value in p):
-                        poses[name] = pose_at(p)
+                if name not in self.scene.items or name in self.placed:
+                    continue
+                if not detection.results:
+                    continue
+                confidence = detection.results[0].hypothesis.score
+                if not (confidence >= MIN_VOTE):
+                    continue
+                position = xyz(detection.bbox.center)
+                if all(math.isfinite(value) for value in position):
+                    poses[name] = pose_at(position)
             return set(wanted) <= poses.keys()
 
         try:
             self.wait_until(has_products, timeout, "fresh product detections")
         except TimeoutError as exc:
-            if not saw_frame:
+            if self.fresh_frame(after) is None:
                 raise TimeoutError(f"No fresh world-frame messages on {DETECTIONS_TOPIC}") from exc
             missing = sorted(set(wanted) - poses.keys())
             raise ProductUnavailable(f"products absent or occluded: {', '.join(missing)}") from exc
         return poses
 
     def top(self, fixture):
+        """Return the upper surface height of an axis-aligned fixture."""
         obj = self.fixtures[fixture]
         return obj["position"][2] + obj["size"][2] / 2
 
     def support(self, pose, size):
+        """Match the observed carton bottom to a shelf's support surface."""
         bottom = pose.position.z - size[2] / 2
         board = min(("shelf_lower", "shelf_upper"), key=lambda name: abs(bottom - self.top(name)))
         if abs(bottom - self.top(board)) > 0.025:
@@ -230,7 +264,8 @@ class OrderNode(RobotClient):
                 self.execute(plan, joints, stage)
                 return
             self.get_logger().warning(
-                f"{stage} plan {attempt + 1}/3 rejected: {plan.error_code.val}")
+                f"{stage} plan {attempt + 1}/3 rejected: {plan.error_code.val}"
+            )
         raise RuntimeError(f"No valid joint plan for {stage}: {plan.error_code.val}")
 
     def move(self, position, orientation, stage, straight=False, seed=None):
@@ -242,69 +277,99 @@ class OrderNode(RobotClient):
             joints = self.ik(position, orientation, seed=seed)
             self.move_joints(joints, stage, self.task["joint_motion_scaling"])
         reached = self.fk()
-        angle = (Rotation.from_quat(quat(reached)).inv() * Rotation.from_quat(orientation)).magnitude()
-        if math.dist(xyz(reached), position) > 0.009 or angle > 0.04:
+        orientation_error = (
+            Rotation.from_quat(quat(reached)).inv() * Rotation.from_quat(orientation)
+        ).magnitude()
+        position_error = math.dist(xyz(reached), position)
+        if position_error > 0.009 or orientation_error > 0.04:
             raise RuntimeError(f"Measured tool pose exceeded tolerance after {stage}")
         return reached
 
     def approach_seed(self, position, fixture):
+        """Bias IK toward the shelf or tray posture tested during commissioning."""
         joints = dict(zip(JOINTS, self.task[f"{fixture}_ik_seed_rad"]))
         joints[JOINTS[0]] = math.atan2(position[1], position[0]) - 0.3
         return joints
 
     def pick(self, name, object_pose):
-        size = self.scene.items[name]["size"]
+        """Approach the observed face, establish suction, and clear the shelf."""
+        carton_size = self.scene.items[name]["size"]
         x, y, z = xyz(object_pose)
-        board = self.support(object_pose, size)
-        face = x - size[0] / 2
-        pregrasp = [face - self.tip - self.task["pregrasp_gap_m"], y, z]
+        board = self.support(object_pose, carton_size)
+        face_x = x - carton_size[0] / 2
+        # IK targets tool0; the cup tip is self.tip metres ahead along world X.
+        pregrasp = [face_x - self.tip - self.task["pregrasp_gap_m"], y, z]
         self.move(pregrasp, SHELF_TOOL_QUAT, "pregrasp", seed=self.approach_seed(pregrasp, "shelf"))
-        touch = [face - self.tip - self.task["seal_gap_m"], y, z]
-        tool = self.move(touch, SHELF_TOOL_QUAT, "approach", straight=True)
+        grasp_position = [face_x - self.tip - self.task["seal_gap_m"], y, z]
+        tool_pose = self.move(grasp_position, SHELF_TOOL_QUAT, "approach", straight=True)
         self.phase("suction_on")
         self.suction.require("attach", name)
-        local_pose = relative_pose(tool, object_pose)
+        carton_in_tool = relative_pose(tool_pose, object_pose)
         original_matrix = self.scene.matrix()
-        self.scene.attach(name, local_pose, allow_contact(original_matrix, name, board))
+        self.scene.attach(name, carton_in_tool, allow_contact(original_matrix, name, board))
         try:
-            # Ease away from the upper shelf while lifting, away from full arm extension.
-            lift_x = tool.position.x
+            # Back away during the upper lift to avoid extending the arm further.
+            lift_x = tool_pose.position.x
             if board == "shelf_upper":
                 lift_x -= self.task["upper_shelf_lift_backoff_m"]
-            lift = [lift_x, tool.position.y, tool.position.z + self.task["lift_m"]]
-            self.move(lift, quat(tool), "lift", straight=True)
+            lift_position = [
+                lift_x,
+                tool_pose.position.y,
+                tool_pose.position.z + self.task["lift_m"],
+            ]
+            self.move(lift_position, quat(tool_pose), "lift", straight=True)
         finally:
+            # Shelf contact is permitted only while the carton leaves its support.
             self.scene.apply(matrix=original_matrix)
         # Retreat until the back of the carton has cleared the shelf opening.
         shelf = self.fixtures[board]
-        opening = shelf["position"][0] - shelf["size"][0] / 2
-        back_offset = x - tool.position.x + size[0] / 2
-        retreat = [opening - back_offset - self.task["shelf_clearance_m"], lift[1], lift[2]]
-        self.move(retreat, quat(tool), "retreat", straight=True)
-        return local_pose
+        shelf_front_x = shelf["position"][0] - shelf["size"][0] / 2
+        carton_back_from_tool = x - tool_pose.position.x + carton_size[0] / 2
+        retreat_position = [
+            shelf_front_x - carton_back_from_tool - self.task["shelf_clearance_m"],
+            lift_position[1],
+            lift_position[2],
+        ]
+        self.move(retreat_position, quat(tool_pose), "retreat", straight=True)
+        return carton_in_tool
 
     def place(self, name, local_pose):
-        size = self.scene.items[name]["size"]
+        """Place the carton upright in the next slot, using its saved grasp offset."""
+        carton_size = self.scene.items[name]["size"]
         slot_x, slot_y = self.slots[len(self.placed)]
-        rest = [slot_x, slot_y, self.top("tray_base") + size[2] / 2]
-        rotation = Rotation.from_quat(quat(local_pose)).inv()
-        orientation = rotation.as_quat()
-        offset = rotation.apply(xyz(local_pose))
-        release = [rest[0] - offset[0], rest[1] - offset[1],
-                   rest[2] + self.task["release_height_m"] - offset[2]]
-        above = [release[0], release[1], release[2] + self.task["preplace_height_m"]]
-        self.move(above, orientation, "transfer", seed=self.approach_seed(above, "tray"))
-        tool = self.move(release, orientation, "lower", straight=True)
+        resting_center = [slot_x, slot_y, self.top("tray_base") + carton_size[2] / 2]
+        # Inverting the carton rotation in tool0 makes its desired world rotation identity.
+        tool_rotation = Rotation.from_quat(quat(local_pose)).inv()
+        tool_orientation = tool_rotation.as_quat()
+        carton_offset_world = tool_rotation.apply(xyz(local_pose))
+        release_position = [
+            resting_center[0] - carton_offset_world[0],
+            resting_center[1] - carton_offset_world[1],
+            resting_center[2] + self.task["release_height_m"] - carton_offset_world[2],
+        ]
+        preplace_position = [
+            release_position[0],
+            release_position[1],
+            release_position[2] + self.task["preplace_height_m"],
+        ]
+        self.move(
+            preplace_position,
+            tool_orientation,
+            "transfer",
+            seed=self.approach_seed(preplace_position, "tray"),
+        )
+        tool_pose = self.move(release_position, tool_orientation, "lower", straight=True)
         self.phase("suction_off")
         self.suction.require("release", name)
-        self.scene.place(name, pose_at(rest))
-        self.placed[name] = rest
+        self.scene.place(name, pose_at(resting_center))
+        self.placed[name] = resting_center
         self.completed_items.append(name)
-        self.publish("placed", self.active.order_id, item=name, expected_center_m=rest)
+        self.publish("placed", self.active.order_id, item=name, expected_center_m=resting_center)
         # Reverse the collision-checked descent column to clear the tray rim.
-        self.move(above, quat(tool), "clear_tray", straight=True)
+        self.move(preplace_position, quat(tool_pose), "clear_tray", straight=True)
 
     def run(self, order):
+        """Execute the order; motion or scene errors latch the cell's fault state."""
         self.active = order
         self.completed_items = []
         try:
@@ -314,25 +379,45 @@ class OrderNode(RobotClient):
             for index, name in enumerate(order.items):
                 self.current_item = name
                 if index:
+                    # The cup has cleared the tray; observe here and go straight to the shelf.
                     self.phase("observe")
                     poses = self.observe([name])
                 self.scene.refresh(poses)
                 observed = xyz(poses[name])
-                self.publish("detected", order.order_id, item=name, center_m=observed, source=DETECTIONS_TOPIC)
+                self.publish(
+                    "detected",
+                    order.order_id,
+                    item=name,
+                    center_m=observed,
+                    source=DETECTIONS_TOPIC,
+                )
                 local_pose = self.pick(name, poses[name])
                 self.place(name, local_pose)
-                self.phase("return")
-                self.go_home()
+            self.phase("return")
+            self.go_home()
             self.publish("completed", order.order_id, placed=self.completed_items)
         except ProductUnavailable as exc:
-            self.publish("stopped", order.order_id, phase=self.stage, reason=str(exc), placed=self.completed_items)
+            self.publish(
+                "stopped",
+                order.order_id,
+                phase=self.stage,
+                reason=str(exc),
+                placed=self.completed_items,
+            )
         except (RuntimeError, TimeoutError, ValueError, LookupError) as exc:
             # Preserve the cup state on motion/scene errors. A restart restores
             # body positions and the two scenes together.
             self.faulted = True
             self.ready_pub.publish(Bool(data=False))
-            self.publish("failed", order.order_id, phase=self.stage, item=self.current_item,
-                         reason=str(exc), held=self.suction.held, placed=self.completed_items)
+            self.publish(
+                "failed",
+                order.order_id,
+                phase=self.stage,
+                item=self.current_item,
+                reason=str(exc),
+                held=self.suction.held,
+                placed=self.completed_items,
+            )
         finally:
             self.active = None
             self.current_item = None

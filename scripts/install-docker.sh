@@ -63,9 +63,9 @@ fi
 sudo systemctl enable --now docker
 sudo usermod -aG docker "$(id -un)"
 # The new docker-group membership takes effect after logging in again.
-# Give this user equivalent access to the current socket so this already-open
-# Codex session can continue. This per-user ACL lasts until the socket is recreated.
+# Allow the current desktop session to use Docker immediately. This ACL lasts
+# until the socket is recreated; later sessions use the Docker group membership.
 sudo setfacl -m "u:$(id -un):rw" /var/run/docker.sock
 docker version
 docker compose version
-echo "Docker is ready. Return to Codex; no logout is needed for this session."
+echo "Docker is ready. This desktop session can use it without logging out."

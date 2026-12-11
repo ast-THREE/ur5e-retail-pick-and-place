@@ -62,8 +62,16 @@ def main():
         for check in checks:
             u, v = check["pixel_uv"]
             cv2.drawMarker(preview, (u, v), (0, 255, 255), cv2.MARKER_CROSS, 13, 2)
-            cv2.putText(preview, check["id"], (u + 7, v - 10), cv2.FONT_HERSHEY_SIMPLEX,
-                        0.45, (255, 255, 255), 1, cv2.LINE_AA)
+            cv2.putText(
+                preview,
+                check["id"],
+                (u + 7, v - 10),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.45,
+                (255, 255, 255),
+                1,
+                cv2.LINE_AA,
+            )
         cv2.imwrite(str(args.output / "camera-check.png"), preview)
         clipped = np.clip(np.nan_to_num(frame.depth, nan=0.0, posinf=0.0, neginf=0.0), 0, 2.5)
         depth_preview = cv2.applyColorMap(np.uint8(clipped * (255 / 2.5)), cv2.COLORMAP_TURBO)

@@ -1,37 +1,35 @@
-# Why this scene exists
+# Cell geometry and motion
 
-The assignment supplies official robot, Gazebo-control, and MoveIt packages.
-Their default launch starts Gazebo's empty world. The brief separately asks us
-to create a retail shelf with items and permits our own arrangement. We retain
-the official robot model and build the missing environment around it.
+The assignment links provide the UR5e model, Gazebo integration, and MoveIt
+configuration. Their default world is empty. This project adds the required
+retail shelf, three cartons, tray, camera stand, and suction cup around that robot.
 
-## Two representations of the same environment
+## One configuration, two representations
 
-Gazebo needs visual shapes, collision shapes, bodies, inertia, gravity, and
-contact behavior. MoveIt needs the robot's configuration and geometry of the
-obstacles used for motion planning. Seeing an object in Gazebo does not add it
-to MoveIt's planning scene.
+Gazebo needs bodies with mass, inertia, gravity, and contact surfaces. MoveIt
+needs collision geometry for the robot and its surroundings. The two programs
+keep separate representations of the cell.
 
-Our `config/cell.yaml` is the common geometric source. The launch generates
-Gazebo SDF from it; a ROS node converts the same boxes into MoveIt collision
-messages. The commissioning check then reads MoveIt's actual scene and compares
-the dimensions and positions against the source. It also checks the products'
-settled positions in Gazebo.
+[`cell.yaml`](../ros2_ws/src/wipro_cell_bringup/config/cell.yaml) supplies both.
+`scene.py` generates the Gazebo SDF, and `scene_publisher.py` creates the MoveIt
+collision objects. There are 18 fixed boxes and three dynamic cartons. Box
+primitives keep the geometry easy to inspect and inexpensive to check.
 
-Sixteen fixed boxes represent the floor, shelf boards, tray, and its legs. Three
-dynamic boxes represent cereal, tea, and juice. Box primitives keep the collision
-model inexpensive and the world self-contained; detailed retail meshes are not
-needed to test this workflow. A future mesh can replace the visual shape while
-retaining a simpler collision shape when appropriate.
+The scene publisher applies the nominal product positions once. During an
+order, `GraspScene` updates visible product poses, attaches the selected carton,
+and records it at the tray after release. Reapplying the initial scene during
+that sequence would put the planning objects back on the shelf.
 
-## Fixed and dynamic bodies
+## Bodies and frames
 
-The shelf is static: it acts as an immovable environment body. The products are
-dynamic: gravity and contact affect them, and a later grasp can move them.
-Disabling gravity or fixing the products to the shelf would obscure whether a
-grasp actually supports the item.
+All configured positions and sizes use metres in `world`. The base is at the
+origin, and the shelf lies along positive X. Shelf surfaces are 0.32 m and
+0.68 m high. The tray deck is 0.24 m high. Cartons are upright and aligned with
+the world axes; their exposed front face is on the negative-X side.
 
-For a uniform box with mass `m` and dimensions `x`, `y`, and `z`, we use:
+Fixtures are static. Cartons have mass and inertia and settle under gravity.
+They spawn 1 mm above the nominal support height. For a uniform box of mass
+`m` and dimensions `x`, `y`, and `z`, its diagonal inertias are:
 
 ```text
 Ixx = m(y² + z²)/12
@@ -39,86 +37,85 @@ Iyy = m(x² + z²)/12
 Izz = m(x² + y²)/12
 ```
 
-These inertias are centered on the box and assume a uniformly distributed mass.
-They are reasonable simulation assumptions for these simplified packages, not
-measured properties of real retail products.
+This assumes uniformly distributed contents. It is a simplified model of the
+packages used in this simulation.
 
-The products start 1 mm above their nominal support height. Gravity settles
-them onto the shelf. Reading their positions before and after the approach
-sequence checks that the robot did not knock them off or that they did not fall
-through a missing collision surface.
+ROS quaternions use `[x, y, z, w]`. The grasp orientation points the tool's local
++Z axis along world +X toward the shelf. IK targets the `tool0` frame. The cup
+tip sits 0.094 m ahead of it, so the executor subtracts that offset when placing
+the tip at the detected face.
 
-## Frame and pose conventions
+## IK chooses a configuration
 
-All cell geometry is axis-aligned and specified in metres in the `world` frame.
-The robot base is at the world origin. The shelf is in front of it along positive
-X. Lower and upper support surfaces are at 0.32 m and 0.68 m. Products are placed
-near the front so a future suction cup can approach an exposed vertical face.
+Inverse kinematics finds joint angles for a requested tool position and
+orientation. This project uses KDL through MoveIt's `/compute_ik` service,
+with collision avoidance enabled and a two-second timeout.
 
-A 6D pose specifies three coordinates and an orientation. We encode orientation
-as a unit quaternion in ROS order `[x, y, z, w]`. The product approaches orient
-the tool's local +Z axis toward world +X, facing the shelf. The tray approach
-points that axis down. The approach location refers to `tool0`, not the future
-cup's contact point. A cup extension will require a tool transform and new
-clearance checks.
+A six-joint arm may have several solutions for the same tool pose. The shelf
+and tray seeds favor an elbow-up configuration that leaves room around the
+fixtures. `approach_seed` adjusts the shoulder-pan angle for the target's XY
+direction. If IK returns an angle a full turn away, `RobotClient.ik` chooses
+the equivalent angle nearest the seed within the URDF's physical and soft limits.
 
-## Inverse kinematics versus planning
+The seed guides the numerical solver; it does not guarantee a solution or a
+clear route. Planning checks how the arm gets from its measured configuration
+to that solution.
 
-Inverse kinematics solves the pose equation: which joint angles place `tool0`
-at the requested position and orientation? There can be several solutions or
-none. A solution does not by itself prove that the robot is collision-free or
-that a safe path exists from the current configuration.
+## Planning chooses a route
 
-We request collision-aware IK for valid approaches, then ask MoveIt to plan
-from measured joint positions. OMPL's default RRTConnect searches the arm's
-configuration space. The coordinates of that space are the six joint angles.
-It is not simply searching for a line through the shelf's 3D workspace; the
-entire arm's geometry moves as those angles change.
+Longer moves to the pregrasp, tray, and observation posture use OMPL's RRTConnect
+planner. It searches the space of six joint angles. Collision checking covers
+the whole arm and cup, plus the attached carton during transport. The executor
+submits at most three planning requests before reporting failure, each allowing
+three planner attempts. It retries rejected plans before executing a trajectory.
 
-IK can return revolute angles a full turn apart. Equivalent angles have the
-same endpoint kinematics but can produce unnecessarily long commanded moves.
-We select the nearest equivalent to the seed within the URDF's physical and
-soft joint limits. The planner still checks the route between configurations.
+Short approach, lift, retreat, descent, and tray-clearance moves use Cartesian
+interpolation. The requested path has 8 mm steps and collision checks enabled.
+The executor requires at least 99.9% completion and checks adjacent joint
+changes before execution. Joint timing uses conservative scaling and a
+Cartesian link-speed limit of 0.12 m/s.
 
-## Checks that make this claim defensible
+After each tool-pose move, FK of measured joint feedback checks the reached
+pose. The order tolerances are 9 mm in position and 0.04 rad in orientation.
+Home is a joint-space goal checked by measured joint convergence. The separate
+commissioning check uses 15 mm and 0.05 rad for its tool approaches.
 
-The cell check reads the configured scene from MoveIt and verifies all 19
-collision objects. It then constructs a deliberately invalid tool goal inside
-a shelf board. Collision checking must report shelf contact, and the planner
-must reject the goal. That invalid goal is never executed.
+## The carried carton is an obstacle too
 
-For valid goals, we check returned trajectory states and interpolate between
-them with a maximum change of 0.04 rad in any joint per sample. We call MoveIt's
-state-validity service on those samples before executing. This is a second
-discrete check using the same collision scene, not an independent collision
-engine or a mathematical continuous-collision proof.
+The physical grasp and planning attachment have separate jobs. Gazebo creates
+a fixed joint after the seal checks pass. MoveIt attaches a box to the cup at
+the saved tool-to-carton transform, removing the same product from its world
+scene. That box extends 12 mm beyond each face during carrying.
 
-Execution is verified through measured `/joint_states`. Forward kinematics of
-the measured angles gives the reached tool position and orientation, which we
-compare to the requested pose. Successful planning alone is insufficient.
+At the start of the lift, the carton is still resting on its shelf. The executor
+temporarily allows contact between that carton and its own support board.
+It restores the previous collision matrix before retreating. All other
+collisions remain checked. The nominal lift is 32 mm; the upper shelf lift also
+backs away 80 mm to avoid extending the arm further.
 
-## Commissioning is separate from perception
+Once the back of the carton clears the shelf front by 45 mm, the arm transfers
+to a free tray slot. It lowers along a checked column and releases 18 mm above
+the expected resting pose. MoveIt then holds the nominal carton box at that
+tray slot, so later orders plan around it. The cup rises along the same column.
+For another item in the order, the executor takes a fresh observation from this
+tray-clear pose and plans directly back to the shelf. It returns home after the
+last placement.
 
-Known product locations let us establish that the shelf layout is reachable
-before adding a camera. The current nominal object poses and Gazebo truth are
-commissioning inputs and evaluation evidence. They are not a replacement for
-the required learned perception.
+## How the checks support this design
 
-The scene node applies object locations once. Later, perception must update
-object estimates, and grasp orchestration must move an item from the world
-collision scene to the robot's attached-object state. Continually reapplying
-nominal positions would silently undo those updates.
+`check-cell` compares MoveIt's actual objects with the configured geometry and
+checks that the physical cartons settled. It asks for a goal inside a shelf
+board, verifies shelf contact, and confirms planning rejection. That goal is
+never executed.
 
-## Interview explanation
+For valid commissioning routes, the check samples the returned path and
+interpolates joint states at increments of at most 0.04 rad, then calls MoveIt's
+state-validity service. This uses the same collision model as the planner and
+checks discrete states. Measured joints and FK verify execution afterward.
 
-“I reused the official UR5e simulation and MoveIt stack. The assignment required
-the retail environment, so I built a compact shelf and tray from collision
-primitives. A shared YAML definition generates both Gazebo bodies and MoveIt
-obstacles. Products have mass and inertia and settle under gravity. I checked
-scene consistency, rejected a deliberately colliding goal, and executed four
-6D tool approaches with measured joint feedback. These known targets commission
-the layout; operational grasp locations will come from the camera.”
-
-Use the measured numbers in `artifacts/cell/cell-check.json` when discussing
-accuracy. This stage does not demonstrate perception, contact, grasping, or
-successful order fulfillment.
+The [first commissioning record](../artifacts/cell/README.md) predates the camera
+stand and contains 19 objects. The later
+[cell regression](../artifacts/perception/cell-regression.json) checks all 21.
+Those runs use known approach targets to isolate geometry and control. The
+[order scenarios](../artifacts/orders/README.md) exercise camera-guided grasping,
+carrying, and release through the public order interface.

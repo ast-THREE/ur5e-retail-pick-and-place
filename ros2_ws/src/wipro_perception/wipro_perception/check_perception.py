@@ -23,7 +23,9 @@ from .rgbd import rgb_array
 
 class Observer(Node):
     def __init__(self):
-        super().__init__("verify_live_perception", parameter_overrides=[Parameter("use_sim_time", value=True)])
+        super().__init__(
+            "verify_live_perception", parameter_overrides=[Parameter("use_sim_time", value=True)]
+        )
         self.detections = None
         self.overlay = None
         self.create_subscription(Detection3DArray, DETECTIONS_TOPIC, self.on_detections, 5)
@@ -40,7 +42,10 @@ class Observer(Node):
         while rclpy.ok() and time.monotonic() < deadline:
             if self.detections and self.overlay:
                 stamp = Time.from_msg(self.detections.header.stamp)
-                if stamp.nanoseconds > after_ns and self.detections.header.stamp == self.overlay.header.stamp:
+                if (
+                    stamp.nanoseconds > after_ns
+                    and self.detections.header.stamp == self.overlay.header.stamp
+                ):
                     return self.detections, self.overlay
             rclpy.spin_once(self, timeout_sec=0.1)
         raise TimeoutError("No synchronized live detection and overlay")
@@ -61,7 +66,9 @@ def check(observer, name, expected, frame_id, output, after_ns=0):
         if product in expected:
             error = np.linalg.norm(np.asarray(result["center_m"]) - expected[product])
             result["error_mm"] = float(1e3 * error)
-    passed = measured.keys() == expected.keys() and all(result["error_mm"] < 15.0 for result in measured.values())
+    passed = measured.keys() == expected.keys() and all(
+        result["error_mm"] < 15.0 for result in measured.values()
+    )
     cv2.imwrite(str(output / f"live-{name}.png"), cv2.cvtColor(rgb_array(image), cv2.COLOR_RGB2BGR))
     return {"name": name, "pass": passed, "expected_centers_m": expected, "detections": measured}
 
@@ -75,12 +82,20 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     nominal = {item["id"]: item["position"] for item in config["items"]}
     parked = parked_positions(config["items"])
-    rearranged = {"cereal_box": [0.676, 0.18, 0.77], "tea_box": [0.627, -0.20, 0.39],
-                  "juice_carton": [0.663, 0.05, 0.41]}
+    rearranged = {
+        "cereal_box": [0.676, 0.18, 0.77],
+        "tea_box": [0.627, -0.20, 0.39],
+        "juice_carton": [0.663, 0.05, 0.41],
+    }
     rclpy.init()
     observer = Observer()
     checks = []
-    report = {"pass": False, "center_error_limit_mm": 15.0, "world_frame": config["frame_id"], "checks": checks}
+    report = {
+        "pass": False,
+        "center_error_limit_mm": 15.0,
+        "world_frame": config["frame_id"],
+        "checks": checks,
+    }
     try:
         checks.append(check(observer, "nominal", nominal, config["frame_id"], args.output))
         with pose_bridge(observer, config["world_name"]) as mover:
@@ -88,11 +103,21 @@ def main():
                 mover.set(parked)
                 mover.set(rearranged)
                 stamp = observer.get_clock().now().nanoseconds + 400_000_000
-                checks.append(check(observer, "rearranged", rearranged, config["frame_id"], args.output, stamp))
+                checks.append(
+                    check(
+                        observer, "rearranged", rearranged, config["frame_id"], args.output, stamp
+                    )
+                )
                 mover.set({"juice_carton": parked["juice_carton"]})
-                missing = {name: point for name, point in rearranged.items() if name != "juice_carton"}
+                missing = {
+                    name: point for name, point in rearranged.items() if name != "juice_carton"
+                }
                 stamp = observer.get_clock().now().nanoseconds + 400_000_000
-                checks.append(check(observer, "missing-juice", missing, config["frame_id"], args.output, stamp))
+                checks.append(
+                    check(
+                        observer, "missing-juice", missing, config["frame_id"], args.output, stamp
+                    )
+                )
             finally:
                 mover.restore(parked, nominal)
         report["pass"] = all(result["pass"] for result in checks)

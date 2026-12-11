@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Check Gazebo-backed UR5e planning AND execution through MoveIt ROS interfaces.
 
-This deliberately reads measured joint states after execution. A successful
-planner response or an animation in RViz does not prove that Gazebo moved.
+Reads measured joint states after execution to verify that Gazebo moved the arm.
+This standalone script also runs with the upstream empty-world launch.
 """
 import argparse
 from datetime import datetime, timezone
@@ -25,20 +25,32 @@ from sensor_msgs.msg import JointState
 
 
 JOINTS = [
-    "shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint",
-    "wrist_1_joint", "wrist_2_joint", "wrist_3_joint",
+    "shoulder_pan_joint",
+    "shoulder_lift_joint",
+    "elbow_joint",
+    "wrist_1_joint",
+    "wrist_2_joint",
+    "wrist_3_joint",
 ]
 
 
 class MotionCheck(Node):
     def __init__(self):
-        super().__init__("verify_ur5e_motion", parameter_overrides=[Parameter("use_sim_time", value=True)])
+        super().__init__(
+            "verify_ur5e_motion", parameter_overrides=[Parameter("use_sim_time", value=True)]
+        )
         self.joints = {}
         self.samples = 0
-        self.subscription = self.create_subscription(JointState, "/joint_states", self.on_joints, qos_profile_sensor_data)
+        self.subscription = self.create_subscription(
+            JointState, "/joint_states", self.on_joints, qos_profile_sensor_data
+        )
         self.planner = self.create_client(GetMotionPlan, "/plan_kinematic_path")
-        self.controllers = self.create_client(ListControllers, "/controller_manager/list_controllers")
-        self.description = self.create_client(GetParameters, "/robot_state_publisher/get_parameters")
+        self.controllers = self.create_client(
+            ListControllers, "/controller_manager/list_controllers"
+        )
+        self.description = self.create_client(
+            GetParameters, "/robot_state_publisher/get_parameters"
+        )
         self.execute_client = ActionClient(self, ExecuteTrajectory, "/execute_trajectory")
 
     def on_joints(self, msg):
@@ -65,8 +77,14 @@ class MotionCheck(Node):
         return self.result(client.call_async(request), 60, description)
 
     def check_setup(self):
-        self.wait_until(lambda: all(j in self.joints for j in JOINTS) and self.samples >= 2, 90, "six measured joint states")
-        self.wait_until(lambda: self.get_clock().now().nanoseconds > 0, 30, "Gazebo simulation clock")
+        self.wait_until(
+            lambda: all(j in self.joints for j in JOINTS) and self.samples >= 2,
+            90,
+            "six measured joint states",
+        )
+        self.wait_until(
+            lambda: self.get_clock().now().nanoseconds > 0, 30, "Gazebo simulation clock"
+        )
         request = GetParameters.Request(names=["robot_description"])
         response = self.service(self.description, request, "robot description")
         urdf = response.values[0].string_value
@@ -98,9 +116,15 @@ class MotionCheck(Node):
         plan_request.start_state.joint_state.position = [before[j] for j in JOINTS]
         constraints = Constraints(name=name)
         for joint in JOINTS:
-            constraints.joint_constraints.append(JointConstraint(
-                joint_name=joint, position=target[joint],
-                tolerance_above=0.005, tolerance_below=0.005, weight=1.0))
+            constraints.joint_constraints.append(
+                JointConstraint(
+                    joint_name=joint,
+                    position=target[joint],
+                    tolerance_above=0.005,
+                    tolerance_below=0.005,
+                    weight=1.0,
+                )
+            )
         plan_request.goal_constraints = [constraints]
         self.get_logger().info(f"Planning {name}")
         response = self.service(self.planner, request, f"planning {name}").motion_plan_response
@@ -120,21 +144,35 @@ class MotionCheck(Node):
         except TimeoutError:
             handle.cancel_goal_async()
             raise
-        if execution.status != GoalStatus.STATUS_SUCCEEDED or execution.result.error_code.val != MoveItErrorCodes.SUCCESS:
-            raise RuntimeError(f"Execution {name} failed: MoveIt code {execution.result.error_code.val}")
+        if (
+            execution.status != GoalStatus.STATUS_SUCCEEDED
+            or execution.result.error_code.val != MoveItErrorCodes.SUCCESS
+        ):
+            raise RuntimeError(
+                f"Execution {name} failed: MoveIt code {execution.result.error_code.val}"
+            )
         previous_samples = self.samples
-        self.wait_until(lambda: self.samples > previous_samples and max(abs(self.joints[j] - target[j]) for j in JOINTS) < 0.03, 20, "measured joints reaching target")
+        self.wait_until(
+            lambda: self.samples > previous_samples
+            and max(abs(self.joints[j] - target[j]) for j in JOINTS) < 0.03,
+            20,
+            "measured joints reaching target",
+        )
         measured = {j: self.joints[j] for j in JOINTS}
         movement = max(abs(measured[j] - before[j]) for j in JOINTS)
         if movement < 0.1:
             raise RuntimeError(f"Insufficient measured motion: {movement:.4f} rad")
         return {
-            "name": name, "planning_error_code": response.error_code.val,
+            "name": name,
+            "planning_error_code": response.error_code.val,
             "execution_error_code": execution.result.error_code.val,
             "execution_action_status": execution.status,
-            "trajectory_points": len(points), "planning_time_s": response.planning_time,
+            "trajectory_points": len(points),
+            "planning_time_s": response.planning_time,
             "execution_wall_time_s": round(time.monotonic() - started, 3),
-            "before_rad": before, "target_rad": target, "measured_rad": measured,
+            "before_rad": before,
+            "target_rad": target,
+            "measured_rad": measured,
             "max_target_error_rad": max(abs(measured[j] - target[j]) for j in JOINTS),
             "max_measured_movement_rad": movement,
         }
@@ -144,7 +182,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("artifacts/baseline/motion-check.json"))
     args = parser.parse_args()
-    report = {"checked_at_utc": datetime.now(timezone.utc).isoformat(), "success": False, "motions": []}
+    report = {
+        "checked_at_utc": datetime.now(timezone.utc).isoformat(),
+        "success": False,
+        "motions": [],
+    }
     rclpy.init()
     node = MotionCheck()
     try:

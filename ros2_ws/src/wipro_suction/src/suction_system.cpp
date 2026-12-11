@@ -1,4 +1,4 @@
-// Idealized vacuum attachment for the Gazebo retail cell.
+// Attach a carton with a fixed joint when the cup reaches a valid seal pose.
 #include <cmath>
 #include <deque>
 #include <memory>
@@ -59,6 +59,7 @@ class SuctionSystem final : public gz::sim::System,
   {
     std::deque<std::string> pending;
     {
+      // Transport callbacks queue commands; physics changes happen on this thread.
       std::lock_guard<std::mutex> lock(command_mutex_);
       pending.swap(commands_);
     }
@@ -67,23 +68,36 @@ class SuctionSystem final : public gz::sim::System,
       std::istringstream input(raw);
       std::string token, operation, item, extra;
       if (!(input >> token >> operation >> item) || (input >> extra))
+      {
         continue;
+      }
       if (token == previous_token_)
       {
+        // A retry receives the same answer without repeating the operation.
         Publish(previous_response_);
         continue;
       }
       // Answer during pause so a timed-out command cannot act on resume.
       if (info.paused && (operation == "attach" || operation == "release"))
+      {
         Reply(token, false, "simulation_paused");
+      }
       else if (operation == "attach")
+      {
         Attach(token, item, ecm);
+      }
       else if (operation == "release")
+      {
         Release(token, item, ecm);
+      }
       else if (operation == "status")
+      {
         Reply(token, true, "ready");
+      }
       else
+      {
         Reply(token, false, "unknown_operation");
+      }
     }
   }
 
@@ -92,17 +106,25 @@ class SuctionSystem final : public gz::sim::System,
   {
     std::lock_guard<std::mutex> lock(command_mutex_);
     if (message.data().size() <= 160 && commands_.size() < 16)
+    {
       commands_.push_back(message.data());
+    }
   }
 
   void Attach(const std::string &token, const std::string &item,
               gz::sim::EntityComponentManager &ecm)
   {
     if (!held_.empty())
-      return Reply(token, false, "cup_occupied");
+    {
+      Reply(token, false, "cup_occupied");
+      return;
+    }
     const auto dimensions = half_sizes_.find(item);
     if (dimensions == half_sizes_.end())
-      return Reply(token, false, "unknown_product");
+    {
+      Reply(token, false, "unknown_product");
+      return;
+    }
 
     const gz::sim::World world(world_);
     const gz::sim::Model arm(world.ModelByName(ecm, "ur"));
@@ -110,7 +132,10 @@ class SuctionSystem final : public gz::sim::System,
     const auto cup = arm.LinkByName(ecm, "wipro_suction_cup");
     const auto body = carton.LinkByName(ecm, "body");
     if (cup == gz::sim::kNullEntity || body == gz::sim::kNullEntity)
-      return Reply(token, false, "missing_simulation_link");
+    {
+      Reply(token, false, "missing_simulation_link");
+      return;
+    }
 
     const auto cup_pose = gz::sim::worldPose(cup, ecm);
     const auto carton_pose = gz::sim::worldPose(body, ecm);
@@ -119,17 +144,26 @@ class SuctionSystem final : public gz::sim::System,
     const auto tip_local = carton_pose.Rot().RotateVectorReverse(tip - carton_pose.Pos());
     const auto axis_local = carton_pose.Rot().RotateVectorReverse(axis);
     const auto half = dimensions->second;
+    // In the carton frame, the front face is X = -half.X(). The cup points +X.
     const double gap = -half.X() - tip_local.X();
     if (gap < -max_penetration_ || gap > max_gap_)
-      return Reply(token, false, "seal_gap_out_of_range");
+    {
+      Reply(token, false, "seal_gap_out_of_range");
+      return;
+    }
     if (axis_local.X() < min_alignment_)
-      return Reply(token, false, "seal_axis_misaligned");
+    {
+      Reply(token, false, "seal_axis_misaligned");
+      return;
+    }
     if (std::abs(tip_local.Y()) + cup_radius_ > half.Y() ||
         std::abs(tip_local.Z()) + cup_radius_ > half.Z())
-      return Reply(token, false, "rim_outside_front_face");
+    {
+      Reply(token, false, "rim_outside_front_face");
+      return;
+    }
 
     // The physics engine creates the constraint at the current relative pose.
-    // No pose is set on the carton when grasping, carrying, or releasing it.
     joint_ = ecm.CreateEntity();
     ecm.CreateComponent(joint_, gz::sim::components::DetachableJoint({cup, body, "fixed"}));
     held_ = item;
@@ -140,7 +174,10 @@ class SuctionSystem final : public gz::sim::System,
                gz::sim::EntityComponentManager &ecm)
   {
     if (held_ != item || joint_ == gz::sim::kNullEntity)
-      return Reply(token, false, "product_not_held");
+    {
+      Reply(token, false, "product_not_held");
+      return;
+    }
     ecm.RequestRemoveEntity(joint_);
     joint_ = gz::sim::kNullEntity;
     held_.clear();
@@ -164,9 +201,15 @@ class SuctionSystem final : public gz::sim::System,
 
   gz::sim::Entity world_{gz::sim::kNullEntity};
   gz::sim::Entity joint_{gz::sim::kNullEntity};
-  double tip_offset_{0.0}, cup_radius_{0.0}, max_gap_{0.0}, max_penetration_{0.0}, min_alignment_{1.0};
+  double tip_offset_{0.0};
+  double cup_radius_{0.0};
+  double max_gap_{0.0};
+  double max_penetration_{0.0};
+  double min_alignment_{1.0};
   std::unordered_map<std::string, gz::math::Vector3d> half_sizes_;
-  std::string held_, previous_token_, previous_response_;
+  std::string held_;
+  std::string previous_token_;
+  std::string previous_response_;
   std::mutex command_mutex_;
   std::deque<std::string> commands_;
   gz::transport::Node transport_;

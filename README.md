@@ -1,32 +1,46 @@
 # UR5e vision-guided pick-and-place
 
-Wipro robotics assignment. Send a product list on `/order` to pick cartons
-from a retail shelf and place them in a tray. A trained CPU model locates the
-cartons from a fixed RGB-D camera. MoveIt plans for the official UR5e and its
-suction cup, and Gazebo simulates the grasp, transport, and release.
+A simulated retail robot for the Wipro robotics assignment. Send a product list
+on `/order`; the UR5e finds the cartons with an RGB-D camera, picks them from a
+shelf, and places them in a tray. The project uses the official UR robot and
+control packages, MoveIt for planning, and Gazebo for physics and sensors.
 
 - [Demo video](artifacts/demo/ur5e-demo.mp4)
 - [Technical report](docs/technical-report.md)
-- [Order verification](artifacts/orders/README.md)
-- [Run the published Docker image](docs/container-review.md)
+- [Order verification and measured results](artifacts/orders/README.md)
+- [Run the published Docker image](docs/container-review.md) without building the source
 
-## Run a three-product order
+## Start the cell
 
-Use an x86-64 Linux desktop with Docker Engine, the Compose plugin, X11 or
-XWayland, and `xauth`. From the clone, run:
+Use an x86-64 Linux desktop with Docker Engine, Docker Compose, X11 or XWayland,
+and `xauth`. The container supplies Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic,
+and MoveIt 2. The host supplies the display and graphics devices.
+
+On an Ubuntu host without Docker, run this once from your desktop terminal:
+
+```bash
+bash scripts/install-docker.sh
+```
+
+From the repository root, start the cell:
 
 ```bash
 ./scripts/sim.sh up
+./scripts/sim.sh focus
 ```
 
-After Gazebo opens:
+`up` builds the image and ROS packages, then recreates the simulation container.
+Gazebo and RViz open on the desktop. The repository is mounted at `/workspace`,
+so source changes survive container restarts. The launcher copies the current
+X11 authorization cookie and runs with your user ID to preserve file ownership.
+
+Follow progress in one terminal:
 
 ```bash
-./scripts/sim.sh focus
 ./scripts/sim.sh exec ros2 topic echo /order_status
 ```
 
-From another terminal, confirm `data: true` on the readiness topic and submit:
+In a second terminal, wait for `data: true`, then send an order:
 
 ```bash
 ./scripts/sim.sh exec ros2 topic echo /cell/orders_ready std_msgs/msg/Bool \
@@ -35,13 +49,36 @@ From another terminal, confirm `data: true` on the readiness topic and submit:
   '{data: "{\"order_id\":\"demo-001\",\"items\":[\"cereal_box\",\"tea_box\",\"juice_carton\"]}"}'
 ```
 
-Watch Gazebo and the status topic. A successful order ends with
-`{"event":"completed",...}` after the robot clears the tray and returns to its
-observation posture. Restart with `./scripts/sim.sh up` to restock.
+A successful order ends with `{"event":"completed",...}` after the robot
+clears the tray and returns to its observation posture. Between items, it
+observes from the tray-clear pose and plans directly to the next pickup.
+Run `./scripts/sim.sh up`
+to restock and reset the cell. This resets Gazebo, MoveIt, and order bookkeeping
+together; use it instead of Gazebo's GUI reset.
 
-## Reproduce verification
+## Orders and feedback
 
-Run these in sequence. Each `up` resets the physical cell and builds the ROS overlay.
+| Topic | Message and purpose |
+|---|---|
+| `/order` | `std_msgs/String` containing JSON with an `items` array of product IDs. The optional `order_id` links feedback to the request; the node generates one if omitted. |
+| `/order_status` | JSON in `std_msgs/String`: acceptance, task phases, detections, placements, and the final result. |
+| `/cell/orders_ready` | Latched `std_msgs/Bool`. Published after startup checks for the scene, active controller, suction connection, and a recent detector frame. Faults clear it. |
+| `/cell/suction/command`, `/cell/suction/state` | Token-matched commands and acknowledgments bridged to Gazebo. The order executor controls the cup during a run. |
+
+The product IDs are `cereal_box`, `tea_box`, and `juice_carton`. The executor
+checks visibility before starting and observes each product again before picking.
+It rejects unknown or duplicate products, previously accepted order IDs, already
+placed items, and orders submitted while busy. Missing stock ends the order with
+`stopped`. A stale camera stream or a motion, seal, or scene error produces
+`failed`, with the current phase and latest acknowledged gripper state.
+
+A motion timeout requests action cancellation when a goal handle is available.
+After a fault, restart with `./scripts/sim.sh up` to restore the arm, shelf, tray,
+and accepted order IDs together.
+
+## Check the complete task
+
+Each scenario needs a fresh cell because it moves the robot and consumes stock:
 
 ```bash
 ./scripts/sim.sh up
@@ -52,175 +89,54 @@ Run these in sequence. Each `up` resets the physical cell and builds the ROS ove
 ./scripts/sim.sh check-orders split
 ```
 
-All three scenarios check MoveIt's attached body during transport, measure lift
-and final placement against independent Gazebo poses, and verify release.
-The shifted scenario moves tea on the shelf and changes the order sequence.
-The split scenario places one carton, then two more on a separate order
-without restocking.
-The nominal scenario also exercises missing stock, an invalid ID, duplicate
-products, and suction requests while paused and away from the carton. The
-checks also cover busy-order and accepted-ID replay rejection. Run the test
-commands from a fresh simulation because they drive the arm and consume stock.
+All three check attachment in MoveIt, physical lift and transport in Gazebo,
+release, and the settled tray pose. `shifted` moves tea and changes the picking
+order. `split` sends one product followed by a second order for two more, checking
+that tray occupancy persists. The checks also exercise invalid requests, busy
+orders, replayed IDs, missing stock, and rejected suction commands.
 
-To check order failure handling without moving the robot:
+Records are saved in [artifacts/orders](artifacts/orders/README.md). Run the
+failure-handling unit tests without moving the arm:
 
 ```bash
-./scripts/sim.sh exec python3 -m unittest discover -s /workspace/ros2_ws/src/wipro_cell_bringup/test
+./scripts/sim.sh exec python3 -m unittest discover \
+  -s /workspace/ros2_ws/src/wipro_cell_bringup/test
 ```
 
-## Environment
+## Find your way around the source
 
-- Host: Linux with Docker Engine and Docker Compose; tested host details and
-  results are recorded in `artifacts/baseline/` after verification.
-- Container: Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic, MoveIt 2.
-- Robot: official Universal Robots `ur_simulation_gz`, `ur_description`, and
-  `ur_moveit_config` binary packages, with `ur_type:=ur5e`.
-- Cell: `wipro_cell_bringup` composes the official launches, creates both
-  world representations, and coordinates orders.
-- Perception: `wipro_perception` groups synchronized camera frames, runs the
-  trained OpenCV random forest, and projects the detected product faces into
-  the planning frame.
-- Gripper: `wipro_suction` supplies the URDF cup and Gazebo system plugin.
-- Graphics: X11 or XWayland. The launcher uses Mesa/DRI when `/dev/dri` exists;
-  software rendering is available. An NVIDIA container runtime is not required.
-
-## Start
-
-On an Ubuntu host that does not yet have Docker, run this once **from a normal
-desktop terminal**, as your regular user:
-
-```bash
-bash scripts/install-docker.sh
-```
-
-The installer follows Docker's official Ubuntu repository procedure, waits for
-other APT activity, starts Docker, and adds your user to the Docker group. It
-also grants your user access to the current Docker socket so an already-open
-Codex session can continue without logging out. After a Docker restart, a new
-login may be needed for the group membership to take effect.
-
-From the repository root:
-
-```bash
-./scripts/sim.sh build
-./scripts/sim.sh up
-./scripts/sim.sh status
-./scripts/sim.sh logs -f
-```
-
-Gazebo and RViz should open on your desktop. `Ctrl+C` in the log viewer leaves
-the simulation running. `up` builds the ROS overlay and recreates the container
-so edits to launch files take effect. The default command is:
-
-```bash
-ros2 launch wipro_cell_bringup cell.launch.py
-```
-
-The launcher copies the current display's X11 authorization into an ignored
-runtime file. It does not require disabling X11 access control with `xhost +`.
-The container uses the host UID/GID to preserve ownership of repository files.
-
-The package's `urdf/ur5e.urdf.xacro` is a small wrapper around the official robot description.
-It makes the URDF robot name `ur5e` agree with the official Jazzy MoveIt SRDF.
-The stock launch otherwise names the URDF `ur` and emits a semantic-name mismatch.
-Robot links, inertial data, meshes, joints, and control configuration remain
-provided by the official packages. The wrapper also mounts the suction cup
-on the official `tool0` frame.
-
-## Order and gripper interfaces
-
-| ROS topic | Contract |
+| Location | What to read there |
 |---|---|
-| `/order` | `std_msgs/String` containing JSON with an `items` array. Use the exact IDs shown above. The optional `order_id` correlates feedback and is assigned by the node if omitted. |
-| `/order_status` | JSON in `std_msgs/String`. Use `order_id` to track acceptance, phases, detections, placement, and terminal results. |
-| `/cell/orders_ready` | Latched `std_msgs/Bool`. Readiness requires the planning scene, active trajectory controller, suction connection and a recent detector frame. Faults clear readiness. |
-| `/cell/suction/command` and `/cell/suction/state` | Token-matched `std_msgs/String` actuation and acknowledgment bridged through `ros_gz_bridge`. The order executor owns the gripper during a run. |
+| [cell.launch.py](ros2_ws/src/wipro_cell_bringup/launch/cell.launch.py) | Composes the official UR simulation and MoveIt launches with the cell, camera, and task nodes. |
+| [cell.yaml](ros2_ws/src/wipro_cell_bringup/config/cell.yaml) | Shared fixture geometry, products, camera pose, motion settings, and tray slots. Values use metres, kilograms, and radians. |
+| [order_node.py](ros2_ws/src/wipro_cell_bringup/wipro_cell_bringup/order_node.py) | Validates orders and sequences observation, picking, placement, and feedback. Start with `run`, `pick`, and `place`. |
+| [motion.py](ros2_ws/src/wipro_cell_bringup/wipro_cell_bringup/motion.py) | IK, planning, Cartesian segments, execution, and measured joint feedback. |
+| [grasp_scene.py](ros2_ws/src/wipro_cell_bringup/wipro_cell_bringup/grasp_scene.py) | Moves cartons between world and attached collision states. |
+| [wipro_perception](ros2_ws/src/wipro_perception/wipro_perception/) | RGB-D synchronization, projection, trained detection, data collection, and evaluation. |
+| [suction_system.cpp](ros2_ws/src/wipro_suction/src/suction_system.cpp) | Checks the cup seal and creates or removes the Gazebo grasp constraint. |
+| [sim.sh](scripts/sim.sh) | Entry point for building, running, checking, and inspecting the project. |
 
-The executor checks stock before it starts an order and observes each item
-again before picking it. Unknown, duplicate, already placed, and overlapping
-orders receive a rejection status. Missing stock produces `stopped`.
-A missing or stale detector stream during an order produces `failed`, as do
-motion, seal, and scene errors. The status includes the latest acknowledged
-grasp state. A motion timeout requests cancellation when it can obtain the
-action goal handle. Use `./scripts/sim.sh up` after a fault to reset the
-arm, stock, tray occupancy and accepted IDs together.
+The [interview guide](docs/interview-guide.md) connects these files to the
+design decisions.
 
-## Verify the retail cell
+## Camera and detector
 
-Once the launch has initialized:
+The fixed camera publishes aligned 640 × 480 RGB and axial depth. A trained
+OpenCV random forest identifies the three product appearances. Depth,
+`CameraInfo`, and TF place each front face in `world`. Cartons are assumed to be
+upright and aligned with the shelf; the detector measures translation.
 
-```bash
-./scripts/sim.sh check-cell
-./scripts/sim.sh focus
-```
-
-The cell check verifies:
-
-1. MoveIt collision objects match the shared scene configuration, including
-   the camera stand and housing.
-2. The three dynamic Gazebo products have settled on their supporting shelves.
-3. A deliberate shelf-intersecting goal is detected and rejected; it is never executed.
-4. IK solves four 6D tool poses: cereal, tea, juice, and tray approaches.
-5. MoveIt plans each route; an independent check tests returned and interpolated
-   joint states for collision at a maximum 0.04-rad joint increment.
-6. The robot executes each route and returns to its starting configuration.
-7. Measured joint feedback and forward kinematics reach the requested pose
-   within 15 mm and 0.05 rad orientation error. Actual results are recorded.
-8. Products remain on their shelves after the robot moves.
-
-The sampled trajectory check is not a continuous collision proof or a real-robot
-safety certificate. These are commissioning goals for a known scene. They are
-not camera-derived grasp targets and do not demonstrate a pick.
-
-Evidence is saved in `artifacts/cell/cell-check.json`.
-
-## Scene configuration
-
-Edit `ros2_ws/src/wipro_cell_bringup/config/cell.yaml` to change dimensions,
-product masses, colors, or poses. The same file supplies both Gazebo SDF and
-MoveIt collision boxes. All measurements use SI units in the `world` frame.
-Products have box inertias calculated from their dimensions and masses.
-
-The launch generates its SDF in `.runtime/home/.ros/wipro_cell/retail_cell.sdf`.
-The collision node applies the scene once through `/apply_planning_scene` and
-publishes latched readiness on `/cell/scene_ready`. It does not continually
-overwrite object positions, which would undo later perception and grasp updates.
-
-Restart the cell with `./scripts/sim.sh up` to reset Gazebo, MoveIt, and the
-executor together. Gazebo's GUI reset resets the simulation without
-reinitializing the rest of the ROS stack.
-
-## Camera and learned perception
-
-With the cell in its default arrangement and the arm at its start pose:
-
-```bash
-./scripts/sim.sh check-camera
-./scripts/sim.sh exec ros2 topic echo /cell/detections --once
-./scripts/sim.sh check-perception
-./scripts/sim.sh check-vision-motion --item cereal_box
-```
-
-The camera check projects three known face points into the image and measures
-their actual depth. The live detector check moves the cartons, verifies
-their new coordinates and the absence of a removed product, then restores
-the scene. Run these commands separately from any arm motion.
-`check-vision-motion` uses an observed product face to plan a 17 cm standoff
-approach and return. It expects the default layout and stops if a product has
-moved away from its collision object.
-
-| ROS topic | Data |
+| Topic | Data |
 |---|---|
-| `/cell/camera/rgb/image_raw` | 640 × 480 color image |
-| `/cell/camera/depth/image_raw` | Pixel-aligned `32FC1` axial depth in metres |
-| `/cell/camera/camera_info` | Calibrated pinhole intrinsics |
-| `/cell/detections` | Time-stamped `vision_msgs/Detection3DArray` in `world`, including product IDs, center poses, and dimensions |
-| `/cell/camera/detections_overlay` | Detector overlay for an image viewer |
-| `/cell/perception_markers` | RViz markers at estimated front-face centers |
+| `/cell/camera/rgb/image_raw` | Color image |
+| `/cell/camera/depth/image_raw` | `32FC1` depth in metres |
+| `/cell/camera/camera_info` | Pinhole intrinsics |
+| `/cell/detections` | Time-stamped `vision_msgs/Detection3DArray` in `world` |
+| `/cell/camera/detections_overlay` | Labeled image for a viewer |
+| `/cell/perception_markers` | Estimated front-face centers for RViz |
 
-The trained model is in `ros2_ws/src/wipro_perception/models/`. A clean launch
-loads the model automatically when it is present. To reproduce training in
-the same Docker environment:
+The trained model is included in `ros2_ws/src/wipro_perception/models/` and loads
+automatically. To repeat data collection and training:
 
 ```bash
 ./scripts/sim.sh collect-data
@@ -229,13 +145,37 @@ the same Docker environment:
 ./scripts/sim.sh check-perception
 ```
 
-The collector uses simulator truth to label pixels and saves RGB, depth, and
-masks under `.runtime/perception-data/`. It runs only during explicit dataset
-capture. The detection node takes image, depth, calibration, and TF messages
-and uses the configured package dimensions. Model metrics, camera samples,
-and live verification records are in `artifacts/perception/`.
+Collection moves the cartons to generate labeled layouts. It saves RGB, depth,
+and masks in `.runtime/perception-data/`. Simulator truth supplies training labels
+and evaluation measurements. The runtime detector uses camera messages, TF, and
+known carton sizes. See [perception concepts](docs/perception-concepts.md) for
+projection, features, and evaluation.
 
-## Reproduce the earlier empty-world baseline
+## Check individual stages
+
+Run these while no order or other check is active. Start from a fresh cell at
+its default layout and observation posture:
+
+```bash
+./scripts/sim.sh check-cell
+./scripts/sim.sh check-camera
+./scripts/sim.sh check-perception
+./scripts/sim.sh check-vision-motion --item cereal_box
+```
+
+`check-cell` compares the collision scene with the shared configuration, rejects
+a shelf-intersecting goal, and executes four known tool approaches. It samples
+returned and interpolated joint states for collisions at increments of at most
+0.04 rad. This is a discrete check of the configured geometry.
+
+`check-camera` checks projection against known face points. `check-perception`
+moves and removes products, checks detections, then restores the layout.
+`check-vision-motion` uses a fresh detection for a 17 cm `tool0` standoff approach and
+return. These isolate faults before testing the complete pick-and-place sequence.
+Records are in [artifacts/cell](artifacts/cell/README.md) and
+[artifacts/perception](artifacts/perception/README.md).
+
+The earlier empty-world control check remains available:
 
 ```bash
 WIPRO_SCENE=baseline ./scripts/sim.sh up
@@ -243,24 +183,10 @@ WIPRO_SCENE=baseline ./scripts/sim.sh up
 ./scripts/sim.sh versions
 ```
 
-The baseline check uses ROS interfaces rather than clicking RViz:
-
-1. Wait for all six measured joint states and active controllers.
-2. Verify the URDF uses `gz_ros2_control/GazeboSimSystem`, rather than fake hardware.
-3. Request an OMPL plan from MoveIt's `/plan_kinematic_path` service.
-4. Execute the returned trajectory through `/execute_trajectory`.
-5. Confirm `/joint_states` actually changes and reaches the target within
-   0.03 rad (about 1.7 degrees).
-6. Plan and execute a return to the starting configuration.
-
-This earlier check is intended for the empty baseline world. It bends the elbow and
-rotates the base at 15% velocity/acceleration scaling. Reassess these targets
-when adding the shelf or changing the robot mounting.
-
-Evidence is saved to `artifacts/baseline/motion-check.json`; installed package
-versions, the image ID, and runtime versions are recorded alongside it.
-The ROS base image is pinned by digest. The build captures exact installed package versions, but subsequent
-builds can resolve newer APT packages unless the same built image is reused.
+It executes an outward motion and return at 15% scaling and checks measured joint
+feedback. Its targets are intended for the empty world. See
+[baseline concepts](docs/baseline-concepts.md) and the
+[recorded baseline](artifacts/baseline/README.md).
 
 ## Work inside the container
 
@@ -268,56 +194,39 @@ builds can resolve newer APT packages unless the same built image is reused.
 ./scripts/sim.sh shell
 ./scripts/sim.sh exec ros2 node list
 ./scripts/sim.sh exec ros2 control list_controllers
-./scripts/sim.sh exec ros2 topic hz /joint_states
-./scripts/sim.sh exec glxinfo -B
-```
-
-`/workspace` is a bind mount of this repository. Future ROS packages belong in
-`ros2_ws/src`; build them with `colcon build --symlink-install` from
-`/workspace/ros2_ws`. The entrypoint sources that overlay when it exists.
-Runtime settings, ROS logs, GUI configuration, and X11 authorization live in
-`.runtime/`, which is excluded from Git and image builds.
-
-Stop the simulation with:
-
-```bash
+./scripts/sim.sh logs -f
+./scripts/sim.sh status
 ./scripts/sim.sh stop
 ```
 
-## Graphics fallback
+`Ctrl+C` in the log viewer leaves the simulation running. Build source edits from
+`/workspace/ros2_ws` with `colcon build --symlink-install`, or use `sim.sh up` to
+build and restart. The entrypoint sources the ROS overlay. Logs, display cookies,
+and generated SDF live in the ignored `.runtime/` directory.
 
-If the host has no compatible DRI device or Gazebo reports rendering errors:
+For Python formatting, install Black 25.1.0 and use the settings in `pyproject.toml`:
+
+```bash
+python3 -m black ros2_ws/src scripts/check_motion.py
+```
+
+If graphics fail, enable software rendering:
 
 ```bash
 ./scripts/sim.sh stop
 WIPRO_SOFTWARE_GL=1 ./scripts/sim.sh up
 ```
 
-Software rendering is slower, but preserves the same robot and ROS interfaces.
-Other operating systems and remote displays need their own GUI configuration;
-the image alone does not automatically configure a display server.
+This is slower and still needs a host display server. The published image uses
+software rendering by default. The ROS base image is pinned by digest; APT
+package versions are recorded in the image, and a rebuild may resolve newer
+packages. Reuse a published revision tag when comparing the same environment.
 
-## Expected messages in the empty baseline
+## Read more
 
-MoveIt can report that no 3D sensor plugin is configured for OctoMap updates,
-and RViz can report that `/recognize_objects` is unavailable. The baseline has
-no perception stack yet. These optional sensing interfaces are not required for
-the measured planning/execution check. The retail camera and detector use their
-own ROS topics listed above.
-
-## Concepts and upstream references
-
-Read `docs/baseline-concepts.md` for the planning/control data flow, joint versus
-Cartesian goals, simulation time, and an interview explanation. Read
-`docs/retail-cell-concepts.md` for shared scene geometry, IK, collision checking,
-and the original commissioning sequence. See `docs/perception-concepts.md` for
-camera calibration, the training method, and the perception-to-motion link.
-See `docs/interview-guide.md` for design decisions, failure handling, and the
-scope of the measurements.
-
-- [UR Gazebo simulation](https://github.com/UniversalRobots/Universal_Robots_ROS2_GZ_Simulation/tree/jazzy)
-- [UR ROS 2 driver and MoveIt configuration](https://github.com/UniversalRobots/Universal_Robots_ROS2_Driver/tree/jazzy)
-- [UR simulation documentation](https://docs.universal-robots.com/Universal_Robots_ROS2_Documentation/doc/ur_simulation_gz/ur_simulation_gz/doc/index.html)
-- [ROS/Gazebo version compatibility](https://gazebosim.org/docs/harmonic/ros_installation/)
-- [Docker on Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
-
+- [Cell geometry, IK, and collision handling](docs/retail-cell-concepts.md)
+- [Camera geometry and learned perception](docs/perception-concepts.md)
+- [Design decisions and interview preparation](docs/interview-guide.md)
+- [Official UR Gazebo simulation](https://github.com/UniversalRobots/Universal_Robots_ROS2_GZ_Simulation/tree/jazzy)
+- [Official UR driver and MoveIt configuration](https://github.com/UniversalRobots/Universal_Robots_ROS2_Driver/tree/jazzy)
+- [ROS/Gazebo compatibility](https://gazebosim.org/docs/harmonic/ros_installation/)
