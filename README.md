@@ -5,7 +5,7 @@ on `/order`; the UR5e finds the cartons with an RGB-D camera, picks them from a
 shelf, and places them in a tray. The project uses the official UR robot and
 control packages, MoveIt for planning, and Gazebo for physics and sensors.
 
-- [Demo video](artifacts/demo/ur5e-demo.mp4)
+- [Demo video](https://drive.google.com/file/d/1GEtI1YhjSE7MqgdCPr-RhV_B_6w58Wuz/view?usp=sharing)
 - [Technical report](docs/technical-report.md)
 - [Order verification and measured results](artifacts/orders/README.md)
 - [Run the published Docker image](docs/container-review.md) without building the source
