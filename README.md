@@ -6,7 +6,7 @@ cartons from a fixed RGB-D camera. MoveIt plans for the official UR5e and its
 suction cup, and Gazebo simulates the grasp, transport, and release.
 
 - [Demo video](artifacts/demo/ur5e-demo.mp4)
-- [Technical report](output/pdf/ur5e-technical-report.pdf)
+- [Technical report](docs/technical-report.md)
 - [Order verification](artifacts/orders/README.md)
 - [Run the published Docker image](docs/container-review.md)
 
