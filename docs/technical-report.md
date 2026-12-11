@@ -154,7 +154,7 @@ The carried carton must also participate in collision checking. The [grasp-scene
 
 OMPL's `longest_valid_segment_fraction` is 0.001 to check narrow fixture edges more closely. Commissioning adds sampled state-validity checks at a maximum 0.04-rad joint increment. These remain discrete checks of modeled obstacles.
 
-After execution, the client checks the action result and measured joint convergence. The task then checks FK within 9 mm and 0.04 rad of the target. Return motion uses 0.10 velocity/acceleration scaling after a faster return exceeded the simulated controller's tracking limit. Timeouts request cancellation, including a callback for late-accepted goals. [MoveIt kinematics](https://moveit.picknik.ai/main/doc/examples/kinematics_configuration/kinematics_configuration_tutorial.html) and [OMPL configuration](https://moveit.picknik.ai/main/doc/examples/ompl_interface/ompl_interface_tutorial.html) describe the underlying facilities.
+After execution, the client checks the action result and measured joint convergence. Tool-pose moves also require measured FK within 9 mm and 0.04 rad of the target. The joint-space home return uses joint convergence. Return motion uses 0.10 velocity/acceleration scaling after a faster return exceeded the simulated controller's tracking limit. Timeouts request cancellation, including a callback for late-accepted goals. [MoveIt kinematics](https://moveit.picknik.ai/main/doc/examples/kinematics_configuration/kinematics_configuration_tutorial.html) and [OMPL configuration](https://moveit.picknik.ai/main/doc/examples/ompl_interface/ompl_interface_tutorial.html) describe the underlying facilities.
 
 ## 5. Phase 3: Suction and placement
 
@@ -237,7 +237,7 @@ The [training report](../artifacts/perception/training-report.json) matches corr
 
 Processing time implies roughly three inferences per second on the tested CPU. The task uses stationary observations, so camera rate and detector throughput need not match.
 
-The [live check](../artifacts/perception/live-check.json) follows rearranged stock and excludes removed juice. A separate [camera-guided approach](../artifacts/perception/vision-approach.json) reaches its standoff within 2.061 mm.
+The [live check](../artifacts/perception/live-check.json) follows rearranged stock and excludes removed juice. An earlier [camera-guided approach](../artifacts/perception/vision-approach.json) reaches its 170 mm flange standoff within 2.061 mm.
 
 ### Complete orders
 
@@ -255,7 +255,7 @@ Each order has exactly one return-home phase, after its last placement. All nine
 
 Placement acceptance limits are 20 mm center error, 5 mm vertical error, 0.09 rad rotation and 2 mm drift. The verifier also checks that reported and MoveIt tray positions agree with independently calculated slots.
 
-Negative tests cover missing stock, unknown/duplicate products, busy orders, replay, previously placed products, distant suction and paused actuation. Six unit regressions cover [order sequencing and failures](../ros2_ws/src/wipro_cell_bringup/test/test_order_failures.py) and [Gazebo pose parsing](../ros2_ws/src/wipro_cell_bringup/test/test_simulator_feedback.py).
+Negative tests cover missing stock, unknown/duplicate products, busy orders, replay, previously placed products, distant suction and paused actuation. Seven unit regressions cover [order sequencing and failures](../ros2_ws/src/wipro_cell_bringup/test/test_order_failures.py) and [Gazebo pose parsing](../ros2_ws/src/wipro_cell_bringup/test/test_simulator_feedback.py).
 
 The [demo video](../artifacts/demo/ur5e-demo.mp4) shows a nominal order at actual speed. Its camera inset is labeled as a validation frame.
 
