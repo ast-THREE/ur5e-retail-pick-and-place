@@ -71,7 +71,7 @@ The initial planning scene contains 18 static objects and three cartons, includi
 
 ### Camera choice and geometry
 
-I chose a fixed RGB-D camera because color identifies the product and aligned depth supplies metric position. A fixed mount sees both shelf levels from one calibration and keeps the camera transform constant. The robot returns to an observation posture before each pick.
+I chose a fixed RGB-D camera because color identifies the product and aligned depth supplies metric position. A fixed mount sees both shelf levels from one calibration and keeps the camera transform constant. Each order starts at the observation posture. Between items, the robot observes from the tray-clear pose and moves directly to the next pickup.
 
 The camera is at XYZ = `[-0.30, 0.76, 0.78]` m, with roll/pitch/yaw `[0, 0.16, -0.70]` rad. It produces 640 × 480 images at 10 Hz in simulation time, with a 0.9 rad horizontal field of view. The depth stream is `32FC1` in metres.
 
@@ -114,7 +114,7 @@ A larger detector would need broader training data to justify its complexity. Th
 
 ### Turning detections into grasp targets
 
-The [detector](../ros2_ws/src/wipro_perception/wipro_perception/detector.py) projects depth into `world` and keeps points inside the shelf-opening volume. This removes out-of-workspace background. Robot links entering that volume can still interfere, which makes the observation posture important.
+The [detector](../ros2_ws/src/wipro_perception/wipro_perception/detector.py) projects depth into `world` and keeps points inside the shelf-opening volume. This removes out-of-workspace background. Robot links entering that volume can still interfere, so both the initial and tray-clear viewing poses need a clear shelf view.
 
 Pixels need at least 0.65 forest vote agreement. A 3 × 3 morphological close and connected-component search form candidate regions, with at least 120 pixels. Known carton dimensions then help reject implausible faces.
 
@@ -146,7 +146,7 @@ The pregrasp gap is 105 mm and the seal gap is 8 mm. For a face at X = 0.600 m, 
 
 Collision-aware IK validates an endpoint. MoveIt must still find a route from the measured current state.
 
-OMPL's default RRTConnect handles longer transfers to pregrasp, above the tray and back to observation. Cartesian interpolation handles approach, lift, shelf withdrawal, tray descent and clearance. This gives local tool motion a predictable direction while allowing longer routes around fixtures.
+OMPL's default RRTConnect handles longer transfers to pregrasp, above the tray and the final return home. Between picks it plans from the measured tray-clear pose directly to the next pregrasp. Cartesian interpolation handles approach, lift, shelf withdrawal, tray descent and clearance.
 
 Cartesian steps are at most 8 mm, with collision checking and a 0.12 m/s tool-speed limit. Results require a success code and at least 99.9% completion. Joint-step checks reject discontinuities. Joint-space planning has bounded retries before execution.
 
@@ -154,7 +154,7 @@ The carried carton must also participate in collision checking. The [grasp-scene
 
 OMPL's `longest_valid_segment_fraction` is 0.001 to check narrow fixture edges more closely. Commissioning adds sampled state-validity checks at a maximum 0.04-rad joint increment. These remain discrete checks of modeled obstacles.
 
-After execution, the client checks the action result and measured joint convergence. The task then checks FK within 9 mm and 0.04 rad of the target. Timeouts request cancellation, including a callback for late-accepted goals. [MoveIt kinematics](https://moveit.picknik.ai/main/doc/examples/kinematics_configuration/kinematics_configuration_tutorial.html) and [OMPL configuration](https://moveit.picknik.ai/main/doc/examples/ompl_interface/ompl_interface_tutorial.html) describe the underlying facilities.
+After execution, the client checks the action result and measured joint convergence. The task then checks FK within 9 mm and 0.04 rad of the target. Return motion uses 0.10 velocity/acceleration scaling after a faster return exceeded the simulated controller's tracking limit. Timeouts request cancellation, including a callback for late-accepted goals. [MoveIt kinematics](https://moveit.picknik.ai/main/doc/examples/kinematics_configuration/kinematics_configuration_tutorial.html) and [OMPL configuration](https://moveit.picknik.ai/main/doc/examples/ompl_interface/ompl_interface_tutorial.html) describe the underlying facilities.
 
 ## 5. Phase 3: Suction and placement
 
@@ -199,18 +199,19 @@ The [executor](../ros2_ws/src/wipro_cell_bringup/wipro_cell_bringup/order_node.p
 
 Readiness requires the initial planning scene, measured joints, active controller, empty-cup acknowledgement and a fresh detection message. It is an initialization/fault flag, rather than a continuous health monitor.
 
-At observation, the node waits for a new world-frame message, no more than 900 ms old, with finite product positions and sufficient score. It checks all requested stock before starting, then observes again before each subsequent pick.
+At each observation, the node waits for a new world-frame message, no more than 900 ms old, with finite product positions and sufficient score. It checks all requested stock from home before starting. After each placement, it acquires the next product from the tray-clear pose, avoiding an intermediate home detour.
 
 The sequence is
 
 ```text
 observe → pregrasp → approach → suction_on → lift → retreat
-        → transfer → lower → suction_off → clear_tray → return
+        → transfer → lower → suction_off → clear_tray
+        → observe next item, or return home after the final item
 ```
 
 A simple sequential executor keeps this fixed workflow readable. More recovery branches would justify a state-machine or behavior-tree framework.
 
-`/order_status` reports phases and outcomes. Invalid or overlapping orders are rejected. Fresh observations with missing stock produce `stopped`. Missing sensing, motion, seal or scene failures produce `failed` and latch a fault, preserving the latest acknowledged grasp state. Completion follows release and return to observation.
+`/order_status` reports phases and outcomes. Invalid or overlapping orders are rejected. Fresh observations with missing stock produce `stopped`. Missing sensing, motion, seal or scene failures produce `failed` and latch a fault, preserving the latest acknowledged grasp state. Completion follows the final placement, tray clearance and return home.
 
 A full `./scripts/sim.sh up` restart resets physics, planning scene, inventory and tray state together. Gazebo's GUI reset alone leaves ROS task state inconsistent.
 
@@ -244,19 +245,19 @@ The [order verifier](../ros2_ws/src/wipro_cell_bringup/wipro_cell_bringup/check_
 
 | Scenario | Sequence | Sim / wall time | Largest placement error |
 |---|---|---:|---:|
-| [Nominal](../artifacts/orders/nominal.json) | Cereal, tea, juice | 89.194 / 89.986 s | 1.886 mm |
-| [Shifted](../artifacts/orders/shifted.json) | Tea, juice, cereal | 103.452 / 103.979 s | 1.891 mm |
-| [Consecutive orders](../artifacts/orders/split.json) | Juice, then cereal and tea | 104.196 / 104.864 s | 1.886 mm |
+| [Nominal](../artifacts/orders/nominal.json) | Cereal, tea, juice | 73.388 / 74.079 s | 1.886 mm |
+| [Shifted](../artifacts/orders/shifted.json) | Tea, juice, cereal | 77.907 / 78.304 s | 1.891 mm |
+| [Consecutive orders](../artifacts/orders/split.json) | Juice, then cereal and tea | 81.058 / 81.146 s | 1.885 mm |
 
 Times cover successful order execution and exclude startup and preceding negative checks. Tea moves approximately 52.5 mm from its nominal XY position in the shifted test.
 
-All nine transfers show the padded MoveIt attachment, removal of its world duplicate and restored support-collision policy. Measured lift is 31.953–32.018 mm. Cartons finish upright, with zero drift between the two post-release samples and no remaining attachment.
+Each order has exactly one return-home phase, after its last placement. All nine transfers show the padded MoveIt attachment, removal of its world duplicate and restored support-collision policy. Measured lift is 31.939–32.010 mm. Cartons finish upright, with zero drift between the two post-release samples and no remaining attachment.
 
 Placement acceptance limits are 20 mm center error, 5 mm vertical error, 0.09 rad rotation and 2 mm drift. The verifier also checks that reported and MoveIt tray positions agree with independently calculated slots.
 
-Negative tests cover missing stock, unknown/duplicate products, busy orders, replay, previously placed products, distant suction and paused actuation. Three [unit regressions](../ros2_ws/src/wipro_cell_bringup/test/test_order_failures.py) cover post-grasp errors, missing-stream handling and late-goal cancellation.
+Negative tests cover missing stock, unknown/duplicate products, busy orders, replay, previously placed products, distant suction and paused actuation. Six unit regressions cover [order sequencing and failures](../ros2_ws/src/wipro_cell_bringup/test/test_order_failures.py) and [Gazebo pose parsing](../ros2_ws/src/wipro_cell_bringup/test/test_simulator_feedback.py).
 
-The [93.6-second video](../artifacts/demo/ur5e-demo.mp4) shows the nominal order at actual speed. Its camera inset is labeled as a validation frame.
+The [demo video](../artifacts/demo/ur5e-demo.mp4) shows a nominal order at actual speed. Its camera inset is labeled as a validation frame.
 
 ## 8. Lessons and remaining limits
 
@@ -278,7 +279,7 @@ Use an x86-64 Linux desktop with Docker Engine, Compose, X11/XWayland and `xauth
 ./scripts/sim.sh exec ros2 topic echo /order_status
 ```
 
-Use the [README](../README.md) for readiness and order commands, or the [Docker guide](container-review.md) to run the published image.
+Use the [README](../README.md) for readiness and order commands. Reproduce the current direct-transfer checks from source. The [Docker guide](container-review.md) covers the separately versioned prebuilt image.
 
 Each order test needs fresh stock
 
