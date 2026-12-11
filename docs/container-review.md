@@ -1,5 +1,7 @@
 # Review the published container
 
+Public image page: https://hub.docker.com/r/astbruh/ur5e-retail-pick-and-place
+
 The `linux/amd64` image includes Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic,
 MoveIt, all three project packages, and the trained product detector.
 The source is at `/opt/wipro/ros2_ws/src`. The image uses Mesa software
@@ -9,8 +11,8 @@ Use an x86-64 Linux desktop with Docker Engine and X11 or XWayland.
 The GUI launcher also requires the host's `xauth` command.
 
 ```bash
-docker pull ghcr.io/ast-three/ur5e-retail-pick-and-place:review
-docker run --rm --entrypoint cat ghcr.io/ast-three/ur5e-retail-pick-and-place:review \
+docker pull astbruh/ur5e-retail-pick-and-place:review
+docker run --rm --entrypoint cat astbruh/ur5e-retail-pick-and-place:review \
   /opt/wipro/run-review.sh > run-review.sh
 bash run-review.sh
 ```
@@ -57,3 +59,15 @@ For a specific published source revision, use the image's
 `sha-<full-commit-SHA>` tag and set `WIPRO_REVIEW_IMAGE` to that image reference
 when running the launcher. The `review` tag identifies the latest published
 review build.
+
+To publish a new revision from the source repository, authenticate with Docker
+Hub, build the `review` target, and push the resulting tags:
+
+```bash
+revision=$(git rev-parse HEAD)
+docker build --target review --build-arg VCS_REF="$revision" \
+  -t "astbruh/ur5e-retail-pick-and-place:sha-$revision" \
+  -t astbruh/ur5e-retail-pick-and-place:review .
+docker push "astbruh/ur5e-retail-pick-and-place:sha-$revision"
+docker push astbruh/ur5e-retail-pick-and-place:review
+```

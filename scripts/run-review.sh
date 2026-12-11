@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-image=${WIPRO_REVIEW_IMAGE:-ghcr.io/ast-three/ur5e-retail-pick-and-place:review}
+image=${WIPRO_REVIEW_IMAGE:-astbruh/ur5e-retail-pick-and-place:review}
 container=${WIPRO_REVIEW_CONTAINER:-wipro-ur5e-review}
 if [[ -z ${DISPLAY:-} ]]; then
   echo "Start this launcher from a Linux desktop terminal with DISPLAY set." >&2
